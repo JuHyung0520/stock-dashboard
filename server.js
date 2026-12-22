@@ -103,6 +103,19 @@ const server = http.createServer(async (req, res) => {
 /* require 로 불러올 때는 포트를 잡지 않는다 — 테스트가 서버를 띄우면
  * 이미 8787 에서 돌고 있는 개발 서버와 충돌한다(EADDRINUSE). */
 if (require.main === module) {
+// 다른 탭에 켜 둔 걸 잊고 또 켜는 일이 제일 흔하다. 영어 스택 대신 무엇을 하면 되는지 적는다
+server.on('error', (e) => {
+  if (e.code !== 'EADDRINUSE') throw e;
+  console.error(`
+⚠️  대시보드가 이미 켜져 있어요 (다른 터미널 탭).
+
+   그냥 보려면      브라우저에서 http://localhost:${PORT}
+   새로 켜려면      그 탭에서 Ctrl+C 를 누르거나, 아래 한 줄을 붙여넣으세요
+
+   lsof -ti tcp:${PORT} -sTCP:LISTEN | xargs kill; sleep 1; node server.js
+`);
+  process.exit(1);
+});
 server.listen(PORT, HOST, () => {
   // 배포 환경(Render)은 실제 공개 주소를 환경변수로 준다 — localhost 라고 찍으면 헷갈린다
   const addr = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
