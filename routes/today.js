@@ -29,7 +29,7 @@ async function buildToday() {
     return {
       id, name: live ? live.name : id, prevClose, marketState: live ? live.marketState : null,
       value: live ? live.value : null, changePct: live ? live.changePct : null,
-      points: intra.points, stats, narrative: Pure.sessionNarrative(stats),
+      points: intra.points, stats, narrative: Pure.sessionNarrative(stats, { live: !!live && live.marketState === 'OPEN' }),
     };
   };
 

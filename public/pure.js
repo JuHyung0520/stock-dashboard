@@ -184,8 +184,11 @@
    *   출발  — 전일 대비 ±0.15% 안이면 '보합권', 아니면 높게/낮게
    *   사건  — 시가에서 0.3%p 넘게 움직인 고가·저가만 시간순으로. 시가 자체가 고가/저가면 사건이 아니다
    *   마감  — 저가/고가 마감이면 그렇게 말하고, 아니면 종가를 그대로 */
-  function sessionNarrative(s) {
+  function sessionNarrative(s, opts) {
     if (!s) return '';
+    /* 장중(live)에는 '마감'이라고 하면 안 된다 — 마지막 봉은 종가가 아니라 현재가다.
+     * 2026-12-22 오전 10시, 장이 열려 있는데 "5,209.43에 저가 마감"이라고 나왔다. */
+    const live = !!(opts && opts.live);
     const o = s.openPct;
     const start = Math.abs(o) < 0.15 ? '보합권에서 출발해'
       : `전일보다 ${Math.abs(o).toFixed(1)}% ${o > 0 ? '높게' : '낮게'} 출발해`;
@@ -203,16 +206,18 @@
 
     const closeStr = `${fNum(s.close)}(${fPct(s.closePct)})`;
     if (!ev.length) {
-      const how = s.rangePct < 0.5 ? '큰 움직임 없이' : '좁게 오르내리다';
-      return `${start} ${how} ${closeStr}로 마감.`;
+      const how = s.rangePct < 0.5 ? '큰 움직임 없이' : live ? '좁게 오르내리며' : '좁게 오르내리다';
+      return `${start} ${how} ${live ? `지금 ${closeStr}.` : `${closeStr}로 마감.`}`;
     }
     const at = (e) => `${ampm(e.t)} ${e.t}에 ${fNum(e.price)}(${fPct(e.pct)})까지`;
     let out = start;
     for (let i = 0; i < ev.length - 1; i++) out += ` ${at(ev[i])} ${ev[i].v.past}다가`;
     const last = ev[ev.length - 1];
-    if (s.closeAtLow && last.kind === 'low') out += ` ${ampm(last.t)} 들어 ${last.v.mid} ${closeStr}에 저가 마감.`;
-    else if (s.closeAtHigh && last.kind === 'high') out += ` ${ampm(last.t)} 들어 ${last.v.mid} ${closeStr}에 고가 마감.`;
-    else out += ` ${at(last)} ${last.v.attr} 뒤 ${closeStr}로 마감.`;
+    // 저가·고가가 오전에 나왔으면 "오전 …까지 반등했다가 오전 들어"가 되어 어색하다
+    const turn = last.t >= '12:00' ? '오후 들어 ' : ev.length > 1 ? '다시 ' : '';
+    const edge = s.closeAtLow && last.kind === 'low' ? '저가' : s.closeAtHigh && last.kind === 'high' ? '고가' : null;
+    if (edge) out += ` ${turn}${last.v.mid} ${live ? `지금 ${closeStr}, 오늘 ${edge} 부근.` : `${closeStr}에 ${edge} 마감.`}`;
+    else out += ` ${at(last)} ${last.v.attr} 뒤 ${live ? `지금 ${closeStr}.` : `${closeStr}로 마감.`}`;
     return out;
   }
 

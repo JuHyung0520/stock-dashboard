@@ -376,8 +376,10 @@ const RANKING_TYPES = {
 async function rankings(kind = 'gainers', { country = 'KR', count = 15 } = {}) {
   const type = RANKING_TYPES[kind];
   if (!type) throw new Error(`알 수 없는 랭킹 종류: ${kind}`);
-  // TOP_GAINERS/LOSERS는 realtime을 지원하지 않는다 (스펙 명시)
-  const duration = kind === 'gainers' || kind === 'losers' ? '1d' : 'realtime';
+  /* 전부 1d = '오늘 누적'이다. 예전엔 거래대금·거래량만 realtime 이었는데, 그건 최근 일부 구간만 센 값이라
+   * 삼성전자가 1조 4,759억인데 4,510억으로 나왔다. 1d 는 KRX+NXT 합계다 — 2026-12-22 장중에 세 종목 거래량을
+   * 네이버 KRX+NXT 와 대조해 일치 확인(어제 거래는 안 섞인다). 급등·급락은 원래 realtime 을 지원하지 않는다. */
+  const duration = '1d';
 
   const r = await call('/api/v1/rankings', {
     type, marketCountry: country, duration, count,

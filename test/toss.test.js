@@ -89,3 +89,15 @@ test('IP 를 고치면 다음 시도에 바로 정상으로 돌아온다', async
     assert.equal(t.status().ok, true, '풀렸는데 계속 막혔다고 말한다');
   } finally { Date.now = realNow; }
 });
+
+test('랭킹은 전부 오늘 누적(1d)으로 묻는다 — realtime 은 최근 일부만 세서 거래대금이 3분의 1로 나왔다', async () => {
+  const asked = [];
+  const t = freshToss(async (url) => {
+    const u = new URL(url);
+    if (u.pathname.includes('/oauth2/token')) return resp(200, { access_token: 'tok', expires_in: 86400 });
+    if (u.pathname.endsWith('/rankings')) asked.push(`${u.searchParams.get('type')}:${u.searchParams.get('duration')}`);
+    return resp(200, { result: { rankings: [] } });
+  });
+  for (const k of ['gainers', 'losers', 'amount', 'volume']) await t.rankings(k);
+  assert.deepEqual(asked, ['TOP_GAINERS:1d', 'TOP_LOSERS:1d', 'MARKET_TRADING_AMOUNT:1d', 'MARKET_TRADING_VOLUME:1d']);
+});
