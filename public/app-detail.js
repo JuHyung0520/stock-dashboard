@@ -265,7 +265,7 @@ async function renderOrderbookTab(id, wrap, hint) {
 function obRow(x, side, maxVol, fmtP) {
   const w = (x.volume / maxVol) * 100;
   return `
-    <div class="ob-row ${side}">
+    <div class="ob-row ${side}" data-p="${x.price}" data-v="${x.volume}">
       <span class="ob-vol">${side === 'bid' ? '' : fmtVolume(x.volume)}</span>
       <span class="ob-price">${fmtP(x.price)}</span>
       <span class="ob-vol">${side === 'bid' ? fmtVolume(x.volume) : ''}</span>

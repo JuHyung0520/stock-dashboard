@@ -244,6 +244,31 @@
     return out;
   }
 
+  /* ── 커서를 올렸을 때 보여줄 계산 (interact.js) ── */
+  // 호가: 최우선 호가(0)부터 i 단계까지 쓸어 담으면 몇 주, 얼마인가. levels 는 좋은 가격 순
+  function sweep(levels, i) {
+    let qty = 0, amount = 0;
+    for (const x of (Array.isArray(levels) ? levels : []).slice(0, i + 1)) {
+      if (!Number.isFinite(x.p) || !Number.isFinite(x.v)) return null;   // 하나라도 모르면 누적은 틀린 숫자다
+      qty += x.v; amount += x.p * x.v;
+    }
+    return qty ? { qty, amount, avg: amount / qty } : null;
+  }
+  // 수급: 같은 방향(사는 쪽/파는 쪽)끼리 모았을 때 내 비중 %
+  function sideShare(values, i) {
+    const v = values[i];
+    if (!Number.isFinite(v) || v === 0) return null;
+    const side = values.filter((x) => Number.isFinite(x) && Math.sign(x) === Math.sign(v)).reduce((s, x) => s + Math.abs(x), 0);
+    return (Math.abs(v) / side) * 100;
+  }
+  // 한 달 종가 요약 — pos 는 최저 0 ~ 최고 100 사이 지금 위치
+  function monthSummary(closes) {
+    const a = (Array.isArray(closes) ? closes : []).filter(Number.isFinite);
+    if (a.length < 2) return null;
+    const lo = Math.min(...a), hi = Math.max(...a), last = a[a.length - 1];
+    return { lo, hi, last, pct: (last / a[0] - 1) * 100, pos: hi === lo ? 50 : ((last - lo) / (hi - lo)) * 100, days: a.length };
+  }
+
   /* ── 세대 가드 ──
    * 탭·기간을 빠르게 바꾸면 느린 옛 응답이 나중에 도착해 새 화면을 덮는다.
    * (탭은 ETH 인데 BTC 캔들이 그려지는 식 — 실제로 idx·ram 에서 났던 버그다.)
@@ -261,5 +286,6 @@
   return { KR_CODE, PEAK_CODE, isKrCode, isPeakCode, liveFacts, brief, healthSummary, makeGuard,
     esc, cls, pct, money, fmtKR, fmtUS,
     initialCellState, isUsableGrid, repairGrid,
-    streak, sessionStats, sessionNarrative, flowNarrative, fEok };
+    streak, sessionStats, sessionNarrative, flowNarrative, fEok,
+    sweep, sideShare, monthSummary };
 }));

@@ -57,7 +57,7 @@ function invRow(label, value, maxAbs, small = false) {
   const widthPct = Math.min(50, (Math.abs(v) / maxAbs) * 50);
   const bar = v === 0 ? '' : `<div class="inv-bar ${v > 0 ? 'pos' : 'neg'}" style="width:${widthPct}%"></div>`;
   return `
-    <div class="inv-row${small ? ' inv-row-sm' : ''}">
+    <div class="inv-row${small ? ' inv-row-sm' : ''}" data-v="${v}">
       <span class="inv-label">${label}</span>
       <div class="inv-bar-track">${bar}</div>
       <span class="inv-amount ${moveClass(v)}">${fmtEok(v)}</span>

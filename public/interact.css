@@ -1,0 +1,59 @@
+/* 누르면 반응하고, 올리면 알려준다 — interact.js 의 겉모습. 효과(fx) 선택과 무관하게 늘 켜져 있다.
+ * 누르는 반응은 **눌리는 것에만** 준다. 정보만 보여주는 판이 반응하면 뭔가 열릴 줄 알고 계속 누르게 된다. */
+@keyframes press { to { transform: scale(1); opacity: 0; } }
+.press { position: fixed; overflow: hidden; pointer-events: none; z-index: 900; }
+.press i { position: absolute; border-radius: 50%; background: color-mix(in srgb, var(--accent) 34%, transparent); transform: scale(0); animation: press 0.55s cubic-bezier(0.2, 0.6, 0.3, 1) forwards; }
+
+.index-card[data-id] { cursor: pointer; transition: border-color var(--t-fast), transform 0.16s ease, box-shadow 0.16s ease; }
+.index-card[data-id]:hover { transform: translateY(-2px); border-color: var(--accent-line); box-shadow: var(--shadow-lift); }
+.index-card[data-id]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .index-card[data-id]:hover, .index-card[data-id]:active, .tab:active, .vt:active { transform: none !important; } }
+.index-card[data-id]:active, .scard:active, .peak-row:active { transform: scale(0.975); transition-duration: 0.06s; }
+.tab:active:not(:disabled), .vt:active { transform: scale(0.95); }
+
+/* 커서 정보창 */
+.tip {
+  position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; max-width: min(280px, 92vw);
+  background: var(--panel-2); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-float);
+  padding: 9px 12px 10px; font-size: var(--fs-xs); color: var(--text); font-variant-numeric: tabular-nums;
+}
+.tip > b { display: block; margin-bottom: 5px; font-size: var(--fs-xs); font-weight: 700; }
+.tip dl { display: grid; grid-template-columns: auto auto; gap: 3px 16px; }
+.tip dt { color: var(--text-dim); } .tip dd { text-align: right; font-weight: 600; white-space: nowrap; }
+.tip .big { font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; }
+.tip p { margin-top: 6px; color: var(--text-dim); font-size: var(--fs-2xs); }
+/* 한 달 최저~최고 사이 지금 위치 */
+.rng { position: relative; height: 4px; margin: 9px 2px 3px; border-radius: var(--r-pill); background: var(--border-strong); }
+.rng i { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); border: 2px solid var(--panel-2); }
+
+/* 커서가 가리키는 줄 */
+.ob-row[data-p]:hover, .inv-row[data-v]:hover { background: var(--tint-active); border-radius: var(--r-sm); }
+.rank-table tr[data-tip]:hover { background: var(--tint-hover); }
+.cross-dot { stroke: var(--panel); stroke-width: 2; }
+.fx-spark { cursor: crosshair; }
+.quotes .fx-spark { cursor: pointer; }
+.fx-spark .area { fill: var(--text-faint); opacity: 0.1; }
+.fx-spark .hv line { stroke: var(--text-dim); stroke-width: 1; stroke-dasharray: 2 2; }
+.fx-spark .hv circle { fill: var(--accent); }
+
+/* 큰 그래프 창 */
+@keyframes chart-pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+@keyframes chart-dim { from { opacity: 0; } }
+.chart-pop {
+  margin: auto; width: min(620px, 94vw); padding: 18px 20px 16px; color: var(--text);
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--r-xl); box-shadow: var(--shadow-float);
+}
+.chart-pop[open] { animation: chart-pop 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.chart-pop::backdrop { background: color-mix(in srgb, var(--bg) 62%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: chart-dim 0.2s; }
+.chart-pop header { display: flex; align-items: flex-start; gap: 12px; }
+.chart-pop h2 { font-size: var(--fs-md); font-weight: 700; }
+.chart-pop .now { margin-top: 2px; font-size: var(--fs-2xl); font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.chart-pop .now small { margin-left: 8px; font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; }
+.chart-pop .x { margin-left: auto; width: 32px; height: 32px; flex: none; border: 1px solid var(--border); border-radius: var(--r-md); background: none; color: var(--text-dim); font: inherit; cursor: pointer; }
+.chart-pop .x:hover { color: var(--accent); border-color: var(--accent-line); }
+.chart-pop .x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chart-pop .chart-box { height: 250px; margin: 12px 0 10px; }
+.chart-pop .series-area { display: block; opacity: 0.14; }
+.chart-pop .sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-variant-numeric: tabular-nums; }
+.chart-pop .sum div { padding: 8px 11px; border-radius: var(--r-md); background: var(--panel-2); font-weight: 700; font-size: var(--fs-sm); }
+.chart-pop .sum div > span:first-child { display: block; color: var(--text-dim); font-size: var(--fs-2xs); font-weight: 500; }

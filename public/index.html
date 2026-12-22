@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="chart.css">
+  <link rel="stylesheet" href="interact.css">
   <link rel="stylesheet" href="fx.css">
 </head>
 <body>
@@ -82,6 +83,7 @@
       <section class="panel" id="detailPanel" hidden>
         <div class="panel-head">
           <h2 id="detailName">종목</h2>
+          <button class="tab" id="detailChart" type="button" aria-haspopup="dialog">한 달 그래프</button>
         </div>
         <div class="detail-price" id="detailPrice"></div>
         <div class="tabs detail-tabs" id="detailTabs">
@@ -150,9 +152,11 @@
   <script src="pure.js"></script>
   <script src="ui.js"></script>
   <script src="nav.js"></script>
+  <script src="interact.js"></script>
   <script src="fx.js"></script>
   <!-- 대시보드 스크립트 — 순서가 곧 의존성이다. app-boot.js 는 반드시 마지막
        (로드 즉시 다른 파일의 함수를 부른다. 클래식 스크립트는 파일을 넘어 호이스팅되지 않는다) -->
+  <script src="chart.js"></script>
   <script src="app.js"></script>
   <script src="app-list.js"></script>
   <script src="app-detail.js"></script>

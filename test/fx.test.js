@@ -40,6 +40,7 @@ for (const p of ['default', 'slate', 'mocha', 'violet', 'ocean', 'forest', 'rose
       const card = mix(c('text'), mix(c('panel'), lit, f['fx-glass']), f['fx-top']);
       for (const k of ['text-faint', 'text-dim', 'up', 'down', 'accent']) check(`깊이감 카드(${mood}) --${k}`, c(k), card);
     }
+    for (const k of ['text', 'text-dim', 'up', 'down']) check(`정보창 --${k}`, c(k), c('panel-2'));
     const selected = mix(c('accent'), c('panel'), theme === 'light' ? 0.06 : 0.035);
     for (const k of ['up', 'down']) for (const [on, base] of [['판', c('panel')], ['선택된 행', selected]]) {
       check(`그래프 등락률 칸(${on}) --on-${k}-tint`, c(`on-${k}-tint`), mix(c(k), base, f['fx-heat']));

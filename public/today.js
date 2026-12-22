@@ -55,7 +55,7 @@ function renderChart() {
   const up = ix.stats ? ix.stats.closePct >= 0 : (ix.changePct || 0) >= 0;
   Chart.line(box, {
     series: [{ key: ix.id, label: ix.name, color: Chart.token(up ? '--up' : '--down', up ? '#f04452' : '#3182f6'),
-      values: ix.points.map((p) => p.p), readout: (v) => f2.format(v) }],
+      values: ix.points.map((p) => p.p), readout: (v) => f2.format(v) + (ix.prevClose ? ` (${pct((v / ix.prevClose - 1) * 100)})` : '') }],
     labels: ix.points.map((p) => p.t),
     height: 300,
     yFormat: (v) => f0.format(Math.round(v)),
@@ -78,7 +78,7 @@ function renderFlow() {
   const maxAbs = Math.max(1, ...rows.map(([, v]) => Math.abs(v)));
   $('#flowBars').innerHTML = rows.map(([label, v, n]) => {
     const w = Math.min(50, (Math.abs(v) / maxAbs) * 50);
-    return `<div class="inv-row">
+    return `<div class="inv-row" data-v="${v}">
       <span class="inv-label">${label}${n >= 2 ? `<small> ${n}일째</small>` : ''}</span>
       <div class="inv-bar-track">${v === 0 ? '' : `<div class="inv-bar ${v > 0 ? 'pos' : 'neg'}" style="width:${w}%"></div>`}</div>
       <span class="inv-amount ${cls(v)}">${v > 0 ? '+' : v < 0 ? '−' : ''}${Pure.fEok(v)}</span>
@@ -114,7 +114,7 @@ function renderRank() {
     body.innerHTML = `<div class="rank-empty">${esc(why || '랭킹을 불러오지 못했어요 (토스 API 필요)')}</div>`;
     return;
   }
-  body.innerHTML = `<table class="rank-table">${r.rows.slice(0, 10).map((x) => `<tr>
+  body.innerHTML = `<table class="rank-table">${r.rows.slice(0, 10).map((x) => `<tr data-tip="오늘 거래대금|${fmtKrw(x.amount)}원;오늘 거래량|${f0.format(x.volume)}주">
       <td class="rk">${x.rank}</td>
       <td class="nm">${esc(x.name)}<small>${esc(x.symbol)}</small></td>
       <td class="num">${x.price == null ? '—' : fmtKR.format(x.price)}${state.rank === 'amount' ? `<small> · ${fmtKrw(x.amount)}</small>` : ''}</td>

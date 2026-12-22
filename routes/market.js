@@ -40,7 +40,8 @@ module.exports = [
       const ids = [...new Set((url.searchParams.get('ids') || '').split(','))]
         .filter((i) => (i.startsWith('KR:') ? KR_CODE.test(i.slice(3)) : /^(US:[\w.-]{1,20}|KOSPI|KOSDAQ|\.INX|\.IXIC|FX_USDKRW)$/.test(i))).slice(0, 60);
       const got = await Promise.all(ids.map((i) => cached(`spark:${i}`, 600000, () => D.monthCloses(i)).then((c) => [i, c], () => null)));
-      return sendJSON(res, 200, { sparks: Object.fromEntries(got.filter(Boolean)) });
+      const ok = got.filter(Boolean);
+      return sendJSON(res, 200, { sparks: Object.fromEntries(ok.map(([i, m]) => [i, m.closes])), dates: Object.fromEntries(ok.map(([i, m]) => [i, m.dates])) });
     } },
   { path: '/api/investor/market',
     handle: async ({ req, res, url, p }) => {

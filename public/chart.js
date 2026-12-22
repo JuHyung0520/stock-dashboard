@@ -177,7 +177,7 @@ const Chart = (() => {
 
     el.innerHTML = `<svg viewBox="0 0 ${W} ${height}" role="img">
       ${ticks}${paths}${axis}
-      <g class="cross" hidden><line class="cross-line" y1="${PAD.t}" y2="${height - PAD.b}"/></g>
+      <g class="cross" hidden><line class="cross-line" y1="${PAD.t}" y2="${height - PAD.b}"/>${live.map((s) => `<circle class="cross-dot" r="4.5" fill="${s.color}"/>`).join('')}</g>
     </svg><div class="chart-readout" hidden></div>`;
 
     bindCrosshair(el, { n, x, y, labels, series: live, height, W });
@@ -203,6 +203,11 @@ const Chart = (() => {
 
       line.setAttribute('x1', x(i).toFixed(1));
       line.setAttribute('x2', x(i).toFixed(1));
+      cross.querySelectorAll('.cross-dot').forEach((dot, k) => {
+        const v = series[k].values[i], has = v != null && !isNaN(v);
+        dot.toggleAttribute('hidden', !has);
+        if (has) { dot.setAttribute('cx', x(i).toFixed(1)); dot.setAttribute('cy', y(v).toFixed(1)); }
+      });
       cross.removeAttribute('hidden');
 
       out.innerHTML = `<b>${esc(labels[i])}</b>` + series.map((s) => {
