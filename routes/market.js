@@ -34,11 +34,11 @@ module.exports = [
       ]);
       return sendJSON(res, 200, { quotes: [...kr, ...us] });
     } },
-  // 작은 그래프(효과 '그래프')용 — 하루 한 번 바뀌는 값이라 10분 캐시. 실패한 종목은 빼고 준다
+  // 작은 그래프·큰 그래프용 한 달 종가. 10분 캐시. 실패한 종목은 빼고 준다. 65 = 관심종목 60(/api/quotes 와 같다) + 지수 5
   { path: '/api/sparks',
     handle: async ({ res, url }) => {
       const ids = [...new Set((url.searchParams.get('ids') || '').split(','))]
-        .filter((i) => (i.startsWith('KR:') ? KR_CODE.test(i.slice(3)) : /^(US:[\w.-]{1,20}|KOSPI|KOSDAQ|\.INX|\.IXIC|FX_USDKRW)$/.test(i))).slice(0, 60);
+        .filter((i) => (i.startsWith('KR:') ? KR_CODE.test(i.slice(3)) : /^(US:[\w.-]{1,20}|KOSPI|KOSDAQ|\.INX|\.IXIC|FX_USDKRW)$/.test(i))).slice(0, 65);
       const got = await Promise.all(ids.map((i) => cached(`spark:${i}`, 600000, () => D.monthCloses(i)).then((c) => [i, c], () => null)));
       const ok = got.filter(Boolean);
       return sendJSON(res, 200, { sparks: Object.fromEntries(ok.map(([i, m]) => [i, m.closes])), dates: Object.fromEntries(ok.map(([i, m]) => [i, m.dates])) });

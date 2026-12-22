@@ -114,7 +114,7 @@ function renderRank() {
     body.innerHTML = `<div class="rank-empty">${esc(why || '랭킹을 불러오지 못했어요 (토스 API 필요)')}</div>`;
     return;
   }
-  body.innerHTML = `<table class="rank-table">${r.rows.slice(0, 10).map((x) => `<tr data-tip="오늘 거래대금|${fmtKrw(x.amount)}원;오늘 거래량|${f0.format(x.volume)}주">
+  body.innerHTML = `<table class="rank-table">${r.rows.slice(0, 10).map((x) => `<tr data-tip="오늘 거래대금|${x.amount == null ? '—' : `${fmtKrw(x.amount)}원`};오늘 거래량|${x.volume == null ? '—' : `${f0.format(x.volume)}주`}">
       <td class="rk">${x.rank}</td>
       <td class="nm">${esc(x.name)}<small>${esc(x.symbol)}</small></td>
       <td class="num">${x.price == null ? '—' : fmtKR.format(x.price)}${state.rank === 'amount' ? `<small> · ${fmtKrw(x.amount)}</small>` : ''}</td>

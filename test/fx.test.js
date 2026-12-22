@@ -43,7 +43,9 @@ for (const p of ['default', 'slate', 'mocha', 'violet', 'ocean', 'forest', 'rose
     }
     for (const k of ['text', 'text-dim', 'up', 'down']) check(`정보창 --${k}`, c(k), c('panel-2'));
     const selected = mix(c('accent'), c('panel'), theme === 'light' ? 0.06 : 0.035);
-    for (const k of ['up', 'down']) for (const [on, base] of [['판', c('panel')], ['선택된 행', selected]]) {
+    const [, tr, tg, tb, ta] = t['tint-active'].match(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/).map(Number);
+    const hovered = mix([tr, tg, tb], c('panel'), ta);                     // 커서를 올린 줄
+    for (const k of ['up', 'down']) for (const [on, base] of [['판', c('panel')], ['선택된 행', selected], ['커서 올린 행', hovered]]) {
       check(`그래프 등락률 칸(${on}) --on-${k}-tint`, c(`on-${k}-tint`), mix(c(k), base, f['fx-heat']));
     }
     assert.deepEqual(low, []);

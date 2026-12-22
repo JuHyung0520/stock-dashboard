@@ -29,7 +29,7 @@ body {
 .brand h1 { font-size: var(--fs-hl); font-weight: 700; letter-spacing: -0.015em; white-space: nowrap; flex: none; }
 .brand-sub { font-size: var(--fs-2xs); color: var(--text-faint); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 메뉴가 12개라 이 폭에선 부제가 '개인용 · 네이버 · …'로 잘리면서 메뉴 끝('알림')도 가린다. 메뉴가 먼저다 */
-@media (min-width: 901px) and (max-width: 1399px) { .brand-sub { display: none; } }
+@media (min-width: 901px) and (max-width: 1399px) { .brand-sub { display: none; } .brand { flex: none; margin-right: 8px; } }   /* 줄어들면 제목이 메뉴 위에 겹친다 */
 
 .status { white-space: nowrap; display: flex; align-items: center; gap: 12px; font-size: var(--fs-xs); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 
@@ -182,6 +182,7 @@ body {
 .table-wrap { overflow-x: auto; }
 
 /* 종목이 늘어도 호가창이 fold 아래로 밀리지 않게 표 자체를 묶는다 */
+#watchlistPanel { position: relative; z-index: 1; }   /* 검색 결과가 아래 판(효과를 켜면 층이 생긴다)에 가리지 않게 */
 #watchlistPanel .table-wrap { max-height: 312px; overflow-y: auto; }
 #watchlistPanel .quotes thead th {
   position: sticky; top: 0;

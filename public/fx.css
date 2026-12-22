@@ -84,8 +84,8 @@
 /* 아래 값은 취향이 아니라 한계치다 — 팔레트 7 × 테마 2 에서 그 위 글자가 모두 4.5:1 을 넘는 최대에 가깝다.
  * 올리면 test/fx.test.js 가 막는다. --fx-heat 은 '그래프'의 등락률 칸이 쓴다. */
 :root { --fx-glow: 34%; --fx-top: 2%; --fx-glass: 92%; --fx-heat: 24%; --fx-nav: 78%; }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --fx-glow: 10%; --fx-top: 0%; --fx-glass: 80%; --fx-heat: 16%; --fx-nav: 97%; } }
-:root[data-theme="light"] { --fx-glow: 10%; --fx-top: 0%; --fx-glass: 80%; --fx-heat: 16%; --fx-nav: 97%; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --fx-glow: 10%; --fx-top: 0%; --fx-glass: 80%; --fx-heat: 13%; --fx-nav: 97%; } }
+:root[data-theme="light"] { --fx-glow: 10%; --fx-top: 0%; --fx-glass: 80%; --fx-heat: 13%; --fx-nav: 97%; }
 
 [data-fx="depth"]:not([data-skin="sharp"]) :is(.panel, .fpanel, .fhero, .index-card) { box-shadow: var(--shadow-lift); }
 [data-fx="depth"] :is(.panel, .fpanel, .index-card):not(.hero) {
@@ -111,8 +111,9 @@
 [data-fx="depth"] .col-side > .panel:nth-child(1) { animation-delay: 0.1s; }
 [data-fx="depth"] .col-side > .panel:nth-child(2) { animation-delay: 0.16s; }
 [data-fx="depth"] .col-side > .panel:nth-child(3) { animation-delay: 0.22s; }
-/* 헤더가 유리처럼 떠서 따라온다. 좁은 화면에선 헤더가 두세 줄이라 자리를 너무 먹어 끈다 */
-@media (min-width: 901px) {
+/* 헤더가 유리처럼 떠서 따라온다. 980px 까지는 헤더가 두 줄(113px)이라
+ * 방금 고른 종목 이름을 덮는다 — 그래서 981 부터 */
+@media (min-width: 981px) {
   [data-fx="depth"] .topbar {
     position: sticky; top: 0; z-index: 60; margin: 0 -20px 8px; padding: 10px 24px 9px;
     background: color-mix(in srgb, var(--bg) var(--fx-nav), transparent);

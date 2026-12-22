@@ -5,7 +5,7 @@
  *  ③ 큰 그래프  지수 카드·작은 그래프·'한 달 그래프' 버튼을 누르면 창으로 연다
  * 표는 5초마다 통째로 다시 그려진다. 그래서 요소마다 리스너를 달지 않고 문서 하나에서 받아 가까운 대상을 찾는다. */
 const Interact = (() => {
-  const { esc, pct } = Pure;
+  const { esc, pct, won, usd } = Pure;
   const all = (sel, el = document) => [...el.querySelectorAll(sel)];
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -28,29 +28,52 @@ const Interact = (() => {
   const months = new Map();      // id → { closes, dates } | null(없는 종목)
   let loadedAt = 0, flight = null;
   const FRESH = 600000, RETRY = 60000;
-  const month = (id) => months.get(id);
+  const isIndex = (id) => !/^(KR|US):/.test(id);
+  const quoteOf = (id) => (typeof state !== 'undefined' && state.quotes instanceof Map ? state.quotes.get(id) : null);
+  const cardOf = (id) => all('#indexStrip .index-card').find((c) => c.dataset.id === id);
+  const inZone = (timeZone) => new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const SEOUL = inZone('Asia/Seoul'), NEW_YORK = inZone('America/New_York');
+  // 화면의 모든 그래프·정보창이 여기서 받는다 — 마지막 점은 옆에 보이는 실시간 가격과 같다
+  function month(id) {
+    const m = months.get(id); if (!m) return m;
+    const live = isIndex(id) ? parseFloat((cardOf(id)?.querySelector('.idx-value')?.textContent || '').replace(/[^\d.]/g, '')) : quoteOf(id)?.price;
+    return Pure.withLive(m, live, (/^(US:|\.)/.test(id) ? NEW_YORK : SEOUL).format(new Date()).replace(/-/g, ''));   // 미국 장은 한국 자정을 넘긴다
+  }
+  // [이름, %] — 네이버의 오늘 등락률은 전날 종가가 아닌 기준가로 잴 때가 있다(삼성전자 12/22: 종가 186,200 · 기준 185,600).
+  // 오늘 점에서 종가로 다시 계산하면 바로 위 등락률과 어긋나므로, 오늘은 화면과 같은 값을 쓴다
+  function move(id, m, i) {
+    if (m.live && i === m.closes.length - 1) {
+      const t = isIndex(id) ? (cardOf(id)?.querySelector('.idx-change')?.textContent.match(/\(([^)%]+)%\)/) || [])[1] : quoteOf(id)?.changePct;
+      const v = parseFloat(String(t ?? '').replace('−', '-'));
+      if (Number.isFinite(v)) return ['오늘', v];
+    }
+    return i ? ['전날 종가보다', (m.closes[i] / m.closes[i - 1] - 1) * 100] : null;
+  }
   async function loadMonths(ids) {
-    if (flight) await flight;                                  // 받는 중이면 기다렸다가 모자란 것만 더 받는다
+    while (flight) await flight;                               // 받는 중이면 기다렸다가 모자란 것만 더 받는다. 깬 뒤 다시 보는 건 여럿이 같이 기다릴 수 있어서다
     const stale = Date.now() - loadedAt > FRESH;
     const need = stale ? ids : ids.filter((i) => !months.has(i));
     if (!need.length) return;
     flight = (async () => {
       try {
         const { sparks, dates = {} } = await api(`/api/sparks?ids=${need.map(encodeURIComponent).join(',')}`);
-        for (const i of need) months.set(i, sparks[i] ? { closes: sparks[i], dates: dates[i] || [] } : null);   // 없는 것도 기억해 5초마다 다시 묻지 않는다
-        if (stale) loadedAt = Date.now();
+        for (const i of need) {
+          if (sparks[i]) months.set(i, { closes: sparks[i], dates: dates[i] || [] });
+          else if (!months.has(i)) months.set(i, null);        // 없는 것도 기억해 5초마다 다시 묻지 않는다. 있던 그래프는 지우지 않는다
+        }
+        if (need.some((i) => !sparks[i])) loadedAt = Date.now() - FRESH + RETRY;
+        else if (stale) loadedAt = Date.now();
       } catch (e) {
         console.warn('sparks', e);
         for (const i of need) if (!months.has(i)) months.set(i, null);
         loadedAt = Date.now() - FRESH + RETRY;                 // 실패했다고 화면이 바뀔 때마다 두드리지 않는다 — 1분 뒤에 한 번
-      }
+      } finally { flight = null; }
     })();
-    await flight; flight = null;
+    await flight;
     dispatchEvent(new Event('monthready'));
   }
   const shownIds = () => [...new Set(all('#quotesBody tr[data-id], #cardGrid .scard[data-id], #indexStrip .index-card[data-id]').map((e) => e.dataset.id))];
 
-  const isIndex = (id) => !/^(KR|US):/.test(id);
   function price(id, v) {
     if (v == null) return '—';
     if (id.startsWith('KR:')) return `${Math.round(v).toLocaleString('ko-KR')}원`;
@@ -58,16 +81,15 @@ const Interact = (() => {
     return id.startsWith('US:') ? `$${s}` : id === 'FX_USDKRW' ? `${s}원` : s;
   }
   const day = (d) => (/^\d{8}$/.test(d || '') ? `${+d.slice(4, 6)}월 ${+d.slice(6)}일 (${'일월화수목금토'[new Date(+d.slice(0, 4), d.slice(4, 6) - 1, +d.slice(6)).getDay()]})` : '');
-  const won = (v) => (v >= 1e12 ? `${(v / 1e12).toFixed(1)}조원` : v >= 1e8 ? `${Math.round(v / 1e8).toLocaleString('ko-KR')}억원` : `${Math.round(v / 1e4).toLocaleString('ko-KR')}만원`);
-  const usd = (v) => (v >= 1e9 ? `$${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v).toLocaleString('en-US')}`);
   const colored = (v, d) => `<span class="${Pure.cls(v)}">${pct(v, d)}</span>`;
 
+  const span = (s) => (s.days < 18 ? `${s.days}거래일` : '한 달');   // 갓 상장한 종목을 '한 달'이라 부르지 않는다
   const PAD = 3;
   function sparkSvg(m, dir, w, h) {
     const a = m.closes, s = Pure.monthSummary(a);
     const x = (i) => PAD + (i / (a.length - 1)) * (w - PAD * 2), y = (v) => PAD + (1 - (v - s.lo) / (s.hi - s.lo || 1)) * (h - PAD * 2);
     const pts = a.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-    return `<svg class="fx-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="최근 한 달 ${pct(s.pct, 1)}">`
+    return `<svg class="fx-spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="최근 ${span(s)} ${pct(s.pct, 1)}">`
       + `<polygon class="area" points="${PAD},${h} ${pts} ${w - PAD},${h}"/><polyline points="${pts}"/>`
       + `<circle class="${dir}" cx="${x(a.length - 1).toFixed(1)}" cy="${y(s.last).toFixed(1)}" r="3"/></svg>`;
   }
@@ -80,7 +102,6 @@ const Interact = (() => {
   const owner = (el) => el.closest('[data-id]');
   const nameOf = (el) => (el.querySelector('.idx-name')?.firstChild?.data || [...(el.querySelector('.q-name')?.childNodes || [])].find((n) => n.nodeType === 3)?.data
     || el.querySelector('.c-name')?.textContent || '').trim();
-  const quoteOf = (id) => (typeof state !== 'undefined' && state.quotes instanceof Map ? state.quotes.get(id) : null);
 
   function sparkTip(svg, x) {
     const id = owner(svg)?.dataset.id, m = month(id); if (!m) return null;
@@ -90,16 +111,15 @@ const Interact = (() => {
     let g = svg.querySelector('.hv');
     if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'hv'); svg.append(g); }
     g.innerHTML = `<line x1="${cx}" x2="${cx}" y1="0" y2="${h}"/><circle cx="${cx}" cy="${cy}" r="3.5"/>`;
-    const prev = i ? (m.closes[i] / m.closes[i - 1] - 1) * 100 : null;
-    return `<b>${day(m.dates[i]) || '최근 한 달'}</b><div class="big">${price(id, m.closes[i])}</div>${rows([
-      prev != null && ['전날보다', colored(prev)], ['한 달 전부터', colored((m.closes[i] / m.closes[0] - 1) * 100)]])}<p>누르면 크게 볼 수 있어요</p>`;
+    const mv = move(id, m, i);
+    return `<b>${day(m.dates[i]) || `최근 ${span(s)}`}${m.live && i === n - 1 ? ' · 지금' : ''}</b><div class="big">${price(id, m.closes[i])}</div>${rows([
+      mv && [mv[0], colored(mv[1])], [s.days < 18 ? '첫날부터' : '한 달 전부터', colored((m.closes[i] / m.closes[0] - 1) * 100)]])}<p>누르면 크게 볼 수 있어요</p>`;
   }
   function monthTip(el) {
     const id = el.dataset.id, m = month(id), q = quoteOf(id), s = m && Pure.monthSummary(m.closes);
     if (!s) return null;
-    const amt = q && q.price && q.volume ? q.price * q.volume : null;
-    return `<b>${esc(nameOf(el))} · 최근 한 달</b>${rows([['변화', colored(s.pct)], ['최고', price(id, s.hi)], ['최저', price(id, s.lo)],
-      amt && ['거래대금(추정)', `약 ${q.currency === 'USD' ? usd(amt) : won(amt)}`]])}`
+    return `<b>${esc(nameOf(el))} · 최근 ${span(s)}</b>${rows([['변화', colored(s.pct)], ['최고 종가', price(id, s.hi)], ['최저 종가', price(id, s.lo)],
+      q?.amount && ['하루 거래대금', (q.currency === 'USD' ? usd : won)(q.amount)]])}`
       + `<div class="rng" aria-hidden="true"><i style="left:${s.pos.toFixed(0)}%"></i></div>${isIndex(id) ? '<p>누르면 크게 볼 수 있어요</p>' : ''}`;
   }
   function bookTip(el) {
@@ -132,7 +152,7 @@ const Interact = (() => {
   // 위에 있는 것이 먼저. wait: 표의 줄은 읽으며 지나가는 자리라 잠깐 머물 때만
   const TIPS = [['.fx-spark', sparkTip, 0], ['.ob-row[data-p]', bookTip, 0], ['.inv-row[data-v]', flowTip, 0], ['.fx-breadth', breadthTip, 0],
     ['[data-tip]', dataTip, 120], ['#indexStrip .index-card[data-id]', monthTip, 250], ['#quotesBody tr[data-id]', monthTip, 450]];
-  let cur = null, timer = 0, at = [0, 0];
+  let cur = null, timer = 0, at = [0, 0], touch = false;
   function hide() { clearTimeout(timer); cur?.querySelector?.(':scope > .hv')?.remove(); cur = null; tip.hidden = true; }
   function place() {
     const r = tip.getBoundingClientRect(), G = 14;
@@ -141,27 +161,27 @@ const Interact = (() => {
     if (y + r.height > innerHeight - 8) y = at[1] - r.height - G;
     tip.style.transform = `translate(${Math.round(Math.max(8, x))}px, ${Math.round(Math.max(8, y))}px)`;
   }
-  function look(target, touch) {
+  function look(target, now) {                                 // now: 이미 떠 있던 창을 이어 가는 중 — 다시 기다리게 하면 5초마다 깜빡인다
     if (!(target instanceof Element) || target.closest('button, a, input, dialog')) return hide();
     for (const [sel, make, wait] of TIPS) {
       const el = target.closest(sel);
       if (!el || (touch && wait > 200)) continue;              // 손가락으로 누르는 줄·카드는 선택하려는 것 — 정보창이 가리면 안 된다
       const show = () => { const html = make(el, at[0]); if (!html) return hide(); tip.innerHTML = html; tip.hidden = false; place(); };
-      if (el !== cur) { hide(); cur = el; if (wait) timer = setTimeout(show, wait); else show(); }
+      if (el !== cur) { hide(); cur = el; if (wait && !now) timer = setTimeout(show, wait); else show(); }
       else if (!tip.hidden) (make === sparkTip ? show : place)();
       return;
     }
     hide();
   }
-  addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; at = [e.clientX, e.clientY]; if (e.buttons) hide(); else look(e.target); }, { passive: true });
-  addEventListener('pointerdown', (e) => { at = [e.clientX, e.clientY]; if (e.pointerType === 'touch') look(e.target, true); else hide(); }, { passive: true });
+  addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; touch = false; at = [e.clientX, e.clientY]; if (e.buttons) hide(); else look(e.target); }, { passive: true });
+  addEventListener('pointerdown', (e) => { at = [e.clientX, e.clientY]; touch = e.pointerType === 'touch'; if (touch) look(e.target); else hide(); }, { passive: true });
   addEventListener('scroll', hide, { passive: true, capture: true });
   document.documentElement.addEventListener('mouseleave', hide);
 
   /* ── ③ 큰 그래프 창 ── */
-  let pop = null, openId = null;
+  let pop = null, openId = null, downOutside = false;
   function nowHtml(id) {
-    const card = all('#indexStrip .index-card').find((c) => c.dataset.id === id), q = quoteOf(id);
+    const card = cardOf(id), q = quoteOf(id);
     if (card) return `${esc(card.querySelector('.idx-value').textContent)}<small class="${card.querySelector('.idx-change').className.replace('idx-change', '').trim()}">${esc(card.querySelector('.idx-change').textContent)}</small>`;
     return q ? `${price(id, q.price)}<small class="${Pure.cls(q.changePct)}">${pct(q.changePct)}</small>` : '';
   }
@@ -170,41 +190,50 @@ const Interact = (() => {
     hide();
     if (!pop) {
       pop = document.createElement('dialog'); pop.className = 'chart-pop'; document.body.append(pop);
-      pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('.x')) pop.close(); });
-      pop.addEventListener('close', () => { openId = null; });
+      // 창 안쪽 여백도 e.target 이 창 자신이다. 바깥에서 '누르기 시작한' 것만 닫는다 — 그래프를 훑다 밖에서 떼도 안 닫힌다
+      pop.addEventListener('pointerdown', (e) => { const b = pop.getBoundingClientRect(); downOutside = e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; });
+      pop.addEventListener('click', (e) => { if ((e.target === pop && downOutside) || e.target.closest('.x')) pop.close(); });
+      pop.addEventListener('close', () => {                    // 열어 둔 사이 카드가 새로 그려졌으면 브라우저가 초점을 못 돌려준다
+        const id = openId, a = document.activeElement; openId = null;
+        if (a === document.body || pop.contains(a)) cardOf(id)?.focus({ preventScroll: true });
+      });
     }
     openId = id;
     pop.setAttribute('aria-label', `${name} 한 달 그래프`);
     pop.innerHTML = `<header><div><h2>${esc(name)}</h2><div class="now">${nowHtml(id)}</div></div><button class="x" type="button" aria-label="닫기">✕</button></header>
       <div class="chart-box"><div class="skel" style="height:100%"></div></div><div class="sum"></div>`;
     if (!pop.open) pop.showModal();
-    if (!month(id)) { months.delete(id); await loadMonths([id]); }   // 직접 눌렀으면 아까 실패했어도 다시 받는다
-    if (openId !== id) return;
+    if (!months.get(id)) { months.delete(id); await loadMonths([id]); }   // 직접 눌렀으면 아까 실패했어도 다시 받는다
+    if (openId === id) drawChart(id);
+  }
+  function drawChart(id) {
     const m = month(id), box = pop.querySelector('.chart-box');
     if (!m) { box.innerHTML = '<div class="inv-empty">한 달 데이터를 불러오지 못했어요</div>'; return; }
-    const s = Pure.monthSummary(m.closes), c = m.closes;
+    const s = Pure.monthSummary(m.closes), c = m.closes, end = c.length - 1;
     Chart.line(box, {
-      series: [{ key: id, label: '종가', color: Chart.token(s.pct >= 0 ? '--up' : '--down', s.pct >= 0 ? '#f04452' : '#3182f6'), values: c,
-        readout: (v, i) => price(id, v) + (i ? ` (전날보다 ${pct((v / c[i - 1] - 1) * 100)})` : '') }],
+      series: [{ key: id, label: '', color: Chart.token(s.pct >= 0 ? '--up' : '--down', s.pct >= 0 ? '#f04452' : '#3182f6'), values: c,
+        readout: (v, i) => { const mv = move(id, m, i); return `${m.live && i === end ? '현재가' : '종가'} ${price(id, v)}${mv ? ` (${mv[0]} ${pct(mv[1])})` : ''}`; } }],
       labels: c.map((_, i) => (m.dates[i] ? `${+m.dates[i].slice(4, 6)}/${+m.dates[i].slice(6)}` : `${i + 1}`)),
       height: 250, baseline: c[0],
-      yFormat: (v) => v.toLocaleString('ko-KR', { maximumFractionDigits: s.hi < 1000 ? 1 : 0 }),
+      yFormat: (v) => v.toLocaleString('ko-KR', { maximumFractionDigits: 2 }),
     });
-    pop.querySelector('.sum').innerHTML = [['한 달 변화', colored(s.pct)], ['최고', price(id, s.hi)], ['최저', price(id, s.lo)]].map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('');
+    pop.querySelector('.sum').innerHTML = [[`${span(s)} 변화`, colored(s.pct)], ['최고 종가', price(id, s.hi)], ['최저 종가', price(id, s.lo)]].map(([k, v]) => `<div><span>${k}</span>${v}</div>`).join('');
   }
   addEventListener('click', (e) => {
     if (e.target.closest?.('#detailChart')) { if (typeof state !== 'undefined' && state.selectedId) openChart(state.selectedId, document.querySelector('#detailName').textContent); return; }
     const el = e.target.closest?.('.fx-spark, #indexStrip .index-card[data-id]'), o = el && owner(el);
     if (!o) return;
     if (typeof justDragged !== 'undefined' && justDragged) return;   // 순서를 끌어 옮긴 끝의 클릭
-    if (el !== o) e.stopPropagation();                         // 줄·카드 선택까지 같이 일어나지 않게
     openChart(o.dataset.id, nameOf(o));
   }, true);
   let focusId = null;                                          // 카드가 5초마다 새로 그려져 키보드 초점이 날아간다 — 되돌려 준다
   addEventListener('focusin', (e) => { focusId = e.target.closest?.('#indexStrip .index-card[data-id]')?.dataset.id || null; });
+  addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#indexStrip .index-card[data-id]')) focusId = null; }, { passive: true });   // 딴 데를 눌렀으면 잊는다
   addEventListener('keydown', (e) => {
+    const go = e.key === 'Enter' || e.key === ' ';
+    if (go && e.repeat && e.target.closest?.('.chart-pop .x, #indexStrip .index-card[data-id]')) { e.preventDefault(); return; }   // 누르고 있으면 열렸다 닫혔다 한다
     const card = e.target.closest?.('#indexStrip .index-card[data-id]');
-    if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openChart(card.dataset.id, nameOf(card)); }
+    if (card && go) { e.preventDefault(); openChart(card.dataset.id, nameOf(card)); }
   });
 
   /* ── 다시 그려진 뒤 ── */
@@ -212,9 +241,9 @@ const Interact = (() => {
   function after() {
     queued = 0;
     const ids = shownIds(); if (ids.length) loadMonths(ids);
-    if (cur && !cur.isConnected) { const show = !tip.hidden; cur = null; clearTimeout(timer); if (show) look(document.elementFromPoint(at[0], at[1])); else tip.hidden = true; }
-    if (openId && pop?.open) { const n = pop.querySelector('.now'), h = nowHtml(openId); if (h && n.innerHTML !== h) n.innerHTML = h; }
-    if (focusId && document.activeElement === document.body) all('#indexStrip .index-card').find((c) => c.dataset.id === focusId)?.focus({ preventScroll: true });
+    if (cur && !cur.isConnected) { const shown = !tip.hidden; cur = null; clearTimeout(timer); look(document.elementFromPoint(at[0], at[1]), shown); }
+    if (openId && pop?.open) { const n = pop.querySelector('.now'), h = nowHtml(openId); if (h && n.innerHTML !== h) { n.innerHTML = h; if (month(openId) && pop.querySelector('.cross[hidden]')) drawChart(openId); } }   // 십자선으로 읽는 중이면 다음 번에
+    if (focusId && document.activeElement === document.body) cardOf(focusId)?.focus({ preventScroll: true });
   }
   new MutationObserver(() => { if (!queued) queued = setTimeout(after, 16); }).observe(document.body, { childList: true, subtree: true });
 

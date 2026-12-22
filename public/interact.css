@@ -7,7 +7,7 @@
 .index-card[data-id] { cursor: pointer; transition: border-color var(--t-fast), transform 0.16s ease, box-shadow 0.16s ease; }
 .index-card[data-id]:hover { transform: translateY(-2px); border-color: var(--accent-line); box-shadow: var(--shadow-lift); }
 .index-card[data-id]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .index-card[data-id]:hover, .index-card[data-id]:active, .tab:active, .vt:active { transform: none !important; } }
+@media (prefers-reduced-motion: reduce) { .index-card[data-id]:hover, .index-card[data-id]:active, .scard:active, .peak-row:active, .tab:active, .vt:active { transform: none !important; } }
 .index-card[data-id]:active, .scard:active, .peak-row:active { transform: scale(0.975); transition-duration: 0.06s; }
 .tab:active:not(:disabled), .vt:active { transform: scale(0.95); }
 
@@ -35,6 +35,7 @@
 .fx-spark .area { fill: var(--text-faint); opacity: 0.1; }
 .fx-spark .hv line { stroke: var(--text-dim); stroke-width: 1; stroke-dasharray: 2 2; }
 .fx-spark .hv circle { fill: var(--accent); }
+.fx-spark .hv { pointer-events: none; }   /* 커서 밑의 점이 눌림을 받으면 사라지면서 클릭이 통째로 없어진다 */
 
 /* 큰 그래프 창 */
 @keyframes chart-pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } }

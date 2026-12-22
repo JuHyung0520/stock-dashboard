@@ -24,6 +24,35 @@ test('/api/quotes 는 영문이 붙는 국내 종목(00104K)도 조회한다', a
   assert.match(asked, /\/stock\/005930,00104K$/, `업스트림에 물은 주소: ${asked}`);
 });
 
+test('/api/sparks — 국내·미국·환율 세 가지 응답을 같은 모양으로, 실패한 종목은 빼고', async () => {
+  // 라우트가 실패를 삼키므로, monthCloses 가 사라져도 화면은 조용히 그래프만 잃는다
+  const asked = [];
+  global.fetch = async (u) => {
+    u = String(u); asked.push(u);
+    if (u.includes('FX_USDKRW')) return json({ result: [{ localTradedAt: '2026-12-22', closePrice: '1,335.30' }, { localTradedAt: '2026-12-21', closePrice: '1,340.00' }] });   // 최신이 먼저 온다
+    if (u.includes('/chart/foreign/item/FAIL')) throw new Error('업스트림 실패');
+    if (u.includes('/chart/foreign/')) return json({ priceInfos: [{ localDate: '20261218', closePrice: 10 }, { localDate: '20261221', closePrice: 11.5 }] });
+    return { ...json(null), text: async () => '[["날짜","시가","고가","저가","종가","거래량"],\n["20261221",1,9,1,5,100],\n["20261222",1,9,1,6,100]]' };
+  };
+  const { sparks, dates } = await call('market.js', '/api/sparks', 'ids=KR:00104K,US:TSTA.O,FX_USDKRW,US:FAIL.O,BAD,KR:12,US:../x');
+  assert.deepEqual(sparks, { 'KR:00104K': [5, 6], 'US:TSTA.O': [10, 11.5], FX_USDKRW: [1340, 1335.3] });
+  assert.deepEqual(dates, { 'KR:00104K': ['20261221', '20261222'], 'US:TSTA.O': ['20261218', '20261221'], FX_USDKRW: ['20261221', '20261222'] });
+  assert.equal(asked.length, 4, '이상한 id 는 업스트림에 묻지도 않는다');
+});
+
+test('가져오는 이름은 상대 파일이 실제로 내보낸다', () => {
+  // 아래 테스트는 '가져왔는가'만 본다. 내보내는 쪽에서 빠지면 undefined 를 가져와 드문 길에서 죽는다
+  const bad = [];
+  for (const dir of ['lib', 'routes']) for (const f of fs.readdirSync(path.join(ROOT, dir)).filter((x) => x.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(ROOT, dir, f), 'utf8');
+    for (const m of src.matchAll(/const\s+\{([^}]*)\}\s*=\s*require\('(\.[^']+)'\)/g)) {
+      const mod = require(path.join(ROOT, dir, m[2]));
+      for (const k of m[1].replace(/\/\/.*$/gm, '').split(',').map((x) => x.split(':')[0].trim()).filter(Boolean)) if (!(k in mod)) bad.push(`${dir}/${f}: ${k} ← ${m[2]}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
 test('파일을 가른 뒤에도 쓰는 이름은 모두 가져왔거나 선언했다', () => {
   // server.js 를 가를 때 cache 를 안 가져와서, 환율이 비는 순간에만 ReferenceError 가 났다.
   // 평소엔 안 지나가는 길이라 실행으로는 안 드러난다 — 그래서 글자로 본다

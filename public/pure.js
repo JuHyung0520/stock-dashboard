@@ -269,6 +269,18 @@
     return { lo, hi, last, pct: (last / a[0] - 1) * 100, pos: hi === lo ? 50 : ((last - lo) / (hi - lo)) * 100, days: a.length };
   }
 
+  // 일봉의 오늘 칸은 받아온 순간의 값이라 금방 낡는다. 마지막 날짜가 그 시장의 오늘이면 지금 가격으로 바꾼다.
+  // 오늘 칸이 아직 없으면(장 시작 전) 만들지 않는다
+  function withLive(m, price, today) {
+    const n = m && Array.isArray(m.closes) ? m.closes.length : 0;
+    if (!n || !Number.isFinite(price) || price <= 0 || (m.dates || [])[n - 1] !== today) return m;
+    return { ...m, closes: [...m.closes.slice(0, -1), price], live: true };
+  }
+  // 큰 금액 — 반올림으로 '10,000억원'이 되지 않게 단위를 먼저 정한다
+  const won = (v) => (v < 1e5 ? `${Math.round(v).toLocaleString('ko-KR')}원` : Math.round(v / 1e8) >= 1e4 ? `${(v / 1e12).toFixed(1)}조원`
+    : Math.round(v / 1e4) >= 1e4 ? `${Math.round(v / 1e8).toLocaleString('ko-KR')}억원` : `${Math.round(v / 1e4).toLocaleString('ko-KR')}만원`);
+  const usd = (v) => (v >= 999.95e6 ? `$${(v / 1e9).toFixed(1)}B` : v >= 999950 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v).toLocaleString('en-US')}`);
+
   /* ── 세대 가드 ──
    * 탭·기간을 빠르게 바꾸면 느린 옛 응답이 나중에 도착해 새 화면을 덮는다.
    * (탭은 ETH 인데 BTC 캔들이 그려지는 식 — 실제로 idx·ram 에서 났던 버그다.)
@@ -287,5 +299,5 @@
     esc, cls, pct, money, fmtKR, fmtUS,
     initialCellState, isUsableGrid, repairGrid,
     streak, sessionStats, sessionNarrative, flowNarrative, fEok,
-    sweep, sideShare, monthSummary };
+    sweep, sideShare, monthSummary, withLive, won, usd };
 }));

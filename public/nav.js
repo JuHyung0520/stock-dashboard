@@ -301,9 +301,9 @@ function paletteButton() {
     }
     /* 모양은 팝오버를 닫지 않는다 — 각진↔둥근 차이는 연달아 눌러 봐야 보인다 */
     const fxBtn = e.target.closest('.pal-fx');
-    if (fxBtn) { applyFx(fxBtn.dataset.fx); paint(); return; }
+    if (fxBtn) { applyFx(fxBtn.dataset.fx); paint(); pop.querySelector(`.pal-fx[data-fx="${readFx()}"]`)?.focus(); return; }   // 다시 그려도 키보드 초점은 그 자리에
     const sk = e.target.closest('.pal-skin');
-    if (sk) { applySkin(sk.dataset.skin); paint(); }
+    if (sk) { applySkin(sk.dataset.skin); paint(); pop.querySelector(`.pal-skin[data-skin="${readSkin()}"]`)?.focus(); }
   });
 
   paint();          // 라벨을 처음부터 채워 둔다 — 클릭해야 이름이 붙으면 스크린리더에 빈 버튼이다

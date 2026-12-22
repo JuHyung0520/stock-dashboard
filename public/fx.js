@@ -125,7 +125,10 @@
   }
   let queued = 0;
   const later = () => { if (!queued) queued = setTimeout(() => { queued = 0; run(); }, 16); };   // rAF 는 숨은 탭에서 안 돈다
-  new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+  // 관찰자 콜백은 화면에 그려지기 **전에** 돈다. 여기서 미루면 그래프 없는 한 장면이 먼저 보여 5초마다 화면이 30px 튄다.
+  // takeRecords: 내가 방금 덧칠한 것은 다시 받지 않는다 — 여기서 꼬리를 물면 탭이 멈춘다
+  const seen = new MutationObserver(() => { run(); seen.takeRecords(); });
+  seen.observe(document.body, { childList: true, subtree: true });
   addEventListener('click', (e) => { if (e.target.closest?.('.tab, .vt')) { drawUntil = Date.now() + 3000; later(); } });
   addEventListener('resize', later);
   addEventListener('monthready', later);

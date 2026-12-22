@@ -29,6 +29,28 @@ test('한 달 요약 — 최저·최고·위치', () => {
   assert.equal(Pure.monthSummary([5]), null);
 });
 
+test('오늘 칸은 지금 가격으로 — 그 시장의 오늘일 때만', () => {
+  const m = { closes: [100, 110], dates: ['20261221', '20261222'] };
+  assert.deepEqual(Pure.withLive(m, 120, '20261222'), { closes: [100, 120], dates: m.dates, live: true });
+  assert.deepEqual(m.closes, [100, 110], '원본은 그대로');
+  assert.equal(Pure.withLive(m, 120, '20261223'), m, '오늘 칸이 아직 없으면 어제 종가를 덮지 않는다');
+  for (const bad of [null, undefined, NaN, 0]) assert.equal(Pure.withLive(m, bad, '20261222'), m);
+  assert.equal(Pure.withLive({ closes: [1, 2] }, 3, '20261222').live, undefined, '날짜를 모르면 바꾸지 않는다');
+  assert.equal(Pure.withLive(null, 3, '20261222'), null);
+});
+
+test('큰 금액 표기 — 단위 경계', () => {
+  assert.deepEqual([3000, 1e5, 99990000, 99996000, 999900000000, 1e12, 2061888000000].map(Pure.won),
+    ['3,000원', '10만원', '9,999만원', '1억원', '9,999억원', '1.0조원', '2.1조원']);
+  assert.deepEqual([950, 999960, 5e6, 999.96e6, 13333287000].map(Pure.usd), ['$950', '$1.0M', '$5.0M', '$1.0B', '$13.3B']);
+});
+
+test('효과는 다시 그려진 것을 화면에 나오기 전에 덧칠한다', () => {
+  // setTimeout 으로 미뤘더니 그래프 없는 한 장면이 먼저 보여, 5초마다 화면 전체가 30px 튀었다
+  const s = fs.readFileSync(path.join(__dirname, '..', 'public', 'fx.js'), 'utf8');
+  assert.match(s, /new MutationObserver\(\(\) => \{ run\(\); seen\.takeRecords\(\); \}\)/);
+});
+
 test('모든 페이지가 interact 를 fx 보다 먼저 싣는다', () => {
   const dir = path.join(__dirname, '..', 'public');
   for (const h of fs.readdirSync(dir).filter((f) => f.endsWith('.html'))) {

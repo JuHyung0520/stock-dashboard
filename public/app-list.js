@@ -272,6 +272,7 @@ $('#cardGrid').addEventListener('click', (e) => {
   const rm = e.target.closest('[data-remove]');
   if (rm) { removeStock(rm.dataset.remove); return; }
   if (justDragged) return;              // 순서만 바꾼 것이지 선택한 게 아니다
+  if (e.target.closest('.fx-spark')) return;   // 작은 그래프는 큰 그래프를 연다 (interact.js)
   const card = e.target.closest('.scard');
   if (card) selectStock(card.dataset.id);
 });
@@ -282,6 +283,7 @@ $('#quotesBody').addEventListener('click', (e) => {
   const rm = e.target.closest('[data-remove]');
   if (rm) { removeStock(rm.dataset.remove); return; }
   if (justDragged) return;              // 순서만 바꾼 것이지 선택한 게 아니다
+  if (e.target.closest('.fx-spark')) return;   // 작은 그래프는 큰 그래프를 연다 (interact.js)
   const row = e.target.closest('tr[data-id]');
   if (row) selectStock(row.dataset.id);
 });
