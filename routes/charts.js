@@ -224,8 +224,8 @@ module.exports = [
 
       const data = await cached(`peak:${syms.join(',')}:${range}`, 60000, async () => {
         const INDEX_NAMES = { KOSPI: '코스피', KOSDAQ: '코스닥', KPI200: '코스피200' };
-        const stockCodes = syms.filter((s) => /^\d{6}$/.test(s));
-        const indexCodes = syms.filter((s) => !/^\d{6}$/.test(s));
+        const stockCodes = syms.filter((s) => KR_CODE.test(s));
+        const indexCodes = syms.filter((s) => !KR_CODE.test(s));
 
         const [quotes, idxLive, dailies] = await Promise.all([
           stockCodes.length ? krQuotes(stockCodes).catch(() => []) : [],
@@ -271,7 +271,7 @@ module.exports = [
           return {
             code: sym,
             name: live.name || INDEX_NAMES[sym] || sym,
-            isIndex: !/^\d{6}$/.test(sym),
+            isIndex: !KR_CODE.test(sym),
             current, changePct: live.changePct ?? null, marketState: live.marketState ?? null,
             peak, peakDate, daysSincePeak: daysSince,
             peakClose, peakCloseDate,

@@ -8,7 +8,7 @@ const analysis = require('../analysis');
 const M = require('../metrics');
 const { KR_CODE, PEAK_CODE } = require('../public/pure.js');
 const { sanitizeAlerts } = require('../lib/alerts');
-const { PUBLIC_DIR, UA, cached, getJSON, num, mapMarketStatus, signed, sendJSON } = require('../lib/core');
+const { PUBLIC_DIR, UA, cache, cached, getJSON, num, mapMarketStatus, signed, sendJSON } = require('../lib/core');
 const D = require('../lib/data');
 const {
   krQuotes, krIndices, investorMarket, investorStock, usProfile, stockProfile, search,

@@ -26,7 +26,7 @@ module.exports = [
     handle: async ({ req, res, url, p }) => {
       // 값이 외부 URL 경로에 그대로 들어간다 — 형식과 개수를 여기서 잘라낸다
       const ids = (url.searchParams.get('ids') || '').split(',').filter(Boolean).slice(0, 60);
-      const krCodes = ids.filter((i) => /^KR:\d{6}$/.test(i)).map((i) => i.slice(3));
+      const krCodes = ids.filter((i) => i.startsWith('KR:') && KR_CODE.test(i.slice(3))).map((i) => i.slice(3).toUpperCase());
       const usCodes = ids.filter((i) => /^US:[\w.-]{1,20}$/.test(i)).map((i) => i.slice(3));
       const [kr, us] = await Promise.all([
         krCodes.length ? cached(`kr:${krCodes.join(',')}`, 4000, () => krQuotes(krCodes)) : [],

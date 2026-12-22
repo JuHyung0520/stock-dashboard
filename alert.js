@@ -33,6 +33,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { KR_CODE } = require('./public/pure.js');   // 코드 규칙은 화면·서버와 한 곳에서
 const { execFileSync } = require('node:child_process');
 
 const DIR = __dirname;
@@ -132,7 +133,7 @@ async function fetchQuotes(ids) {
   const usIds = ids.filter((i) => !i.startsWith('KR:'));
   if (usIds.length) log(`서버가 꺼져 있어 미국 종목 ${usIds.length}건은 이번 실행에서 평가하지 못했습니다: ${usIds.join(', ')}`);
 
-  const krCodes = ids.filter((i) => i.startsWith('KR:')).map((i) => i.slice(3)).filter((c) => /^\d{6}$/.test(c));
+  const krCodes = ids.filter((i) => i.startsWith('KR:')).map((i) => i.slice(3)).filter((c) => KR_CODE.test(c));
   if (!krCodes.length) return { quotes: [], via: 'none' };
 
   const d = await fetch(
