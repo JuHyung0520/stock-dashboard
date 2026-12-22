@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 const TOKENS = read('tokens.css'), FX = read('fx.css');
@@ -53,14 +54,33 @@ test('시스템 추종 라이트와 수동 라이트의 효과 값이 같다', (
   assert.deepEqual(decls(FX, ':root:not([data-theme="dark"])'), decls(FX, ':root[data-theme="light"]'));
 });
 
-test('효과 이름이 네 곳(nav · 부트스트랩 · fx.css · fx.js)에서 같다', () => {
-  const nav = [...read('nav.js').match(/const FXS = \[([\s\S]*?)\];/)[1].matchAll(/v: '(\w+)'/g)].map((m) => m[1]).filter((v) => v !== 'default');
-  assert.deepEqual(nav, ['live', 'glance', 'depth']);
-  for (const v of nav) {
+const HTMLS = fs.readdirSync(path.join(__dirname, '..', 'public')).filter((x) => x.endsWith('.html'));
+const NAV = read('nav.js');
+const NAMES = [...NAV.match(/const FXS = \[([\s\S]*?)\];/)[1].matchAll(/v: '(\w+)'/g)].map((m) => m[1]);
+const DEFAULT = NAV.match(/const FX_DEFAULT = '(\w+)'/)[1];
+
+test('효과 이름이 nav · fx.css · fx.js 에서 같다', () => {
+  assert.deepEqual([...NAMES].sort(), ['depth', 'glance', 'live', 'none']);
+  assert.ok(NAMES.includes(DEFAULT));
+  for (const v of NAMES.filter((x) => x !== 'none')) {
     assert.ok(FX.includes(`[data-fx="${v}"]`), `fx.css 에 ${v} 가 없다`);
     assert.ok(read('fx.js').includes(`'${v}'`), `fx.js 에 ${v} 가 없다`);
-    for (const h of fs.readdirSync(path.join(__dirname, '..', 'public')).filter((x) => x.endsWith('.html'))) {
-      assert.ok(read(h).includes(`x==='${v}'`), `${h} 부트스트랩에 ${v} 가 없다 — 새로고침 때 깜빡인다`);
-    }
+  }
+});
+
+// 첫 화면이 그려지기 전에 도는 한 줄을 진짜로 돌려 본다. nav.js 와 어긋나면 새로고침 때 깜빡인다
+test('부트스트랩이 고른 효과를 그대로 켠다 — 12페이지', () => {
+  const boot = (html, getItem) => {
+    const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((c) => c.includes('fx-v1'));
+    const dataset = {};
+    vm.runInNewContext(code, { document: { documentElement: { dataset } }, localStorage: { getItem } });
+    return dataset.fx;
+  };
+  for (const h of HTMLS) {
+    const html = read(h), saved = (v) => boot(html, (k) => (k === 'fx-v1' ? v : null));
+    assert.equal(saved(null), DEFAULT, `${h}: 고른 적 없음`);
+    assert.equal(saved('default'), DEFAULT, `${h}: 예전 저장값`);
+    for (const v of NAMES) assert.equal(saved(v), v === 'none' ? undefined : v, `${h}: ${v}`);
+    assert.equal(boot(html, () => { throw new Error('막힘'); }), DEFAULT, `${h}: 저장소가 막힌 브라우저`);
   }
 });

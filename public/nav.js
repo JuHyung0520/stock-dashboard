@@ -178,23 +178,25 @@ function applyPalette(v) {
 /* ── 효과(fx) — 색·모양과 또 다른 축 ──
  * 동작은 fx.js, 겉모습은 fx.css 가 맡는다. 여기서는 고르고 기억하기만 한다. */
 const FX_KEY = 'fx-v1';
+// 고른 적이 없으면 '그래프'. 예전 저장값 'default' 는 목록에 없으니 여기로 온다. 바꾸면 12개 HTML 의 부트스트랩도 같이.
+const FX_DEFAULT = 'glance';
 const FXS = [
-  { v: 'default', label: '기본',   desc: '효과 없음' },
-  { v: 'live',    label: '생동감', desc: '바뀐 값만 반짝' },
   { v: 'glance',  label: '그래프', desc: '숫자를 그림으로' },
+  { v: 'live',    label: '생동감', desc: '바뀐 값만 반짝' },
   { v: 'depth',   label: '깊이감', desc: '빛과 입체' },
+  { v: 'none',    label: '끄기',   desc: '효과 없이' },
 ];
 
 function readFx() {
   try {
     const v = localStorage.getItem(FX_KEY);
-    return FXS.some((x) => x.v === v) ? v : 'default';
-  } catch { return 'default'; }
+    return FXS.some((x) => x.v === v) ? v : FX_DEFAULT;
+  } catch { return FX_DEFAULT; }
 }
 
 function applyFx(v) {
   const root = document.documentElement;
-  if (v === 'default') delete root.dataset.fx;
+  if (v === 'none') delete root.dataset.fx;
   else root.dataset.fx = v;
   try { localStorage.setItem(FX_KEY, v); } catch { /* 기억만 못 한다 */ }
   dispatchEvent(new Event('fxchange'));

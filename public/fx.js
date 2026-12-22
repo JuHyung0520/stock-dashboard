@@ -5,7 +5,7 @@
  * 원래 글자(textContent)는 절대 바꾸지 않는다 — 화면의 숫자는 언제나 진짜 값이어야 한다. */
 (() => {
   const root = document.documentElement;
-  const fx = () => root.dataset.fx || 'default';
+  const fx = () => root.dataset.fx || 'none';
   const all = (sel, el = document) => [...el.querySelectorAll(sel)];
   const numOf = (t) => { const n = parseFloat(String(t).replace(/−/g, '-').replace(/[^\d.-]/g, '')); return Number.isFinite(n) ? n : null; };
 

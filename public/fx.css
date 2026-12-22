@@ -4,7 +4,7 @@
  *   생동감(live)   무엇이 방금 바뀌었나
  *   그래프(glance) 어떻게 움직여 왔나
  *   깊이감(depth)  무엇이 위에 떠 있고, 시장이 어느 쪽인가
- * 기본값에서는 이 파일이 아무것도 바꾸지 않는다. 움직임 줄이기(prefers-reduced-motion)는 tokens.css 가 전역으로 끈다. */
+ * 고른 적이 없으면 그래프(nav.js FX_DEFAULT). '끄기'에서는 이 파일이 아무것도 바꾸지 않는다. 움직임 줄이기(prefers-reduced-motion)는 tokens.css 가 전역으로 끈다. */
 .series-area { display: none; }
 .pal-fxs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 4px 2px; }
 .pal-skins + .pal-head { margin-top: 7px; border-top: 1px solid var(--border-soft); padding-top: 7px; }
