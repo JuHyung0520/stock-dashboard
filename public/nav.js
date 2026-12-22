@@ -175,6 +175,31 @@ function applyPalette(v) {
   dispatchEvent(new Event('themechange'));
 }
 
+/* ── 효과(fx) — 색·모양과 또 다른 축 ──
+ * 동작은 fx.js, 겉모습은 fx.css 가 맡는다. 여기서는 고르고 기억하기만 한다. */
+const FX_KEY = 'fx-v1';
+const FXS = [
+  { v: 'default', label: '기본',   desc: '효과 없음' },
+  { v: 'live',    label: '생동감', desc: '바뀐 값만 반짝' },
+  { v: 'glance',  label: '그래프', desc: '숫자를 그림으로' },
+  { v: 'depth',   label: '깊이감', desc: '빛과 입체' },
+];
+
+function readFx() {
+  try {
+    const v = localStorage.getItem(FX_KEY);
+    return FXS.some((x) => x.v === v) ? v : 'default';
+  } catch { return 'default'; }
+}
+
+function applyFx(v) {
+  const root = document.documentElement;
+  if (v === 'default') delete root.dataset.fx;
+  else root.dataset.fx = v;
+  try { localStorage.setItem(FX_KEY, v); } catch { /* 기억만 못 한다 */ }
+  dispatchEvent(new Event('fxchange'));
+}
+
 /* 팔레트 하나의 대표색 3개를 CSS 에서 그대로 읽어 온다.
  * 루트 속성을 잠깐 바꿨다가 되돌리는데, 그 사이에 그리기가 끼어들지 않는다
  * (같은 태스크 안에서 바꾸고 읽고 되돌리므로 화면에는 안 나타난다). */
@@ -219,7 +244,8 @@ function paletteButton() {
     const cur = readPalette(), skin = readSkin();
     const curLabel = PALETTES.find((p) => p.v === cur).label;
     const skinLabel = SKINS.find((x) => x.v === skin).label;
-    btn.title = `모양: ${curLabel} · ${skinLabel}`;
+    const fx = readFx();
+    btn.title = `모양: ${curLabel} · ${skinLabel} · 효과 ${FXS.find((x) => x.v === fx).label}`;
     btn.setAttribute('aria-label', btn.title);
     const colors = PALETTES.map((p) => {
       const [c1, c2, c3] = swatch(p.v);
@@ -232,7 +258,9 @@ function paletteButton() {
         aria-checked="${x.v === skin}" data-skin="${x.v}">
         <i aria-hidden="true" style="border-radius:${skinRadius(x.v)}"></i>${x.label}
       </button>`).join('');
-    pop.innerHTML = `<p class="pal-head">색</p>${colors}<p class="pal-head">모양</p><div class="pal-skins">${shapes}</div>`;
+    pop.innerHTML = `<p class="pal-head">색</p>${colors}<p class="pal-head">모양</p><div class="pal-skins">${shapes}</div>`
+      + `<p class="pal-head">효과</p><div class="pal-fxs">${FXS.map((x) => `<button class="pal-skin pal-fx" type="button" role="menuitemradio"
+          aria-checked="${x.v === fx}" data-fx="${x.v}">${x.label}<small>${x.desc}</small></button>`).join('')}</div>`;
   };
 
   const close = () => {
@@ -270,6 +298,8 @@ function paletteButton() {
       return;
     }
     /* 모양은 팝오버를 닫지 않는다 — 각진↔둥근 차이는 연달아 눌러 봐야 보인다 */
+    const fxBtn = e.target.closest('.pal-fx');
+    if (fxBtn) { applyFx(fxBtn.dataset.fx); paint(); return; }
     const sk = e.target.closest('.pal-skin');
     if (sk) { applySkin(sk.dataset.skin); paint(); }
   });

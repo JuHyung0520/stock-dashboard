@@ -34,6 +34,14 @@ module.exports = [
       ]);
       return sendJSON(res, 200, { quotes: [...kr, ...us] });
     } },
+  // 작은 그래프(효과 '그래프')용 — 하루 한 번 바뀌는 값이라 10분 캐시. 실패한 종목은 빼고 준다
+  { path: '/api/sparks',
+    handle: async ({ res, url }) => {
+      const ids = [...new Set((url.searchParams.get('ids') || '').split(','))]
+        .filter((i) => (i.startsWith('KR:') ? KR_CODE.test(i.slice(3)) : /^(US:[\w.-]{1,20}|KOSPI|KOSDAQ|\.INX|\.IXIC|FX_USDKRW)$/.test(i))).slice(0, 60);
+      const got = await Promise.all(ids.map((i) => cached(`spark:${i}`, 600000, () => D.monthCloses(i)).then((c) => [i, c], () => null)));
+      return sendJSON(res, 200, { sparks: Object.fromEntries(got.filter(Boolean)) });
+    } },
   { path: '/api/investor/market',
     handle: async ({ req, res, url, p }) => {
       return sendJSON(res, 200, await cached('inv:market', 45000, investorMarket));

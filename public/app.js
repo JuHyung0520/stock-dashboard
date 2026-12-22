@@ -121,7 +121,7 @@ async function refreshIndices() {
         : new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(ix.value);
       const st = marketStateLabel(ix.marketState);
       return `
-        <div class="index-card">
+        <div class="index-card" data-id="${ix.id}">
           <div class="idx-name">${ix.name}${st ? ` <span class="idx-state">${st}</span>` : ''}</div>
           <div class="idx-value num">${value}</div>
           <div class="idx-change ${cls}">${fmtChange({ change: ix.change, currency: 'IDX' })} (${fmtPct(ix.changePct)})</div>

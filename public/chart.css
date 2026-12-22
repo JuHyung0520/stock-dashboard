@@ -114,7 +114,7 @@
   background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--r-lg); box-shadow: var(--shadow-float);
   /* 색 7 + 모양 3 이 되면서 414px 까지 길어졌다 — 창이 낮으면 아래가 잘린다 */
-  max-height: min(72vh, 470px); overflow-y: auto;
+  max-height: min(82vh, 580px); overflow-y: auto;
 }
 .pal-item {
   display: flex; align-items: center; gap: 9px;

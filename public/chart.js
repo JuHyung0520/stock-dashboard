@@ -126,7 +126,12 @@ const Chart = (() => {
         pts.push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`);
         lastI = i;
       });
-      paths += `<polyline class="series-line" points="${pts.join(' ')}" stroke="${s.color}"/>`;
+      // 기준선(전일 종가 등)이 있으면 그 선까지, 없으면 바닥까지 채운다. 계열이 하나일 때만 — 겹치면 색이 섞인다
+      if (live.length === 1 && pts.length > 1) {
+        const y0 = (baseline != null ? y(baseline) : height - PAD.b).toFixed(1);
+        paths += `<polygon class="series-area" points="${pts[0].split(',')[0]},${y0} ${pts.join(' ')} ${pts[pts.length - 1].split(',')[0]},${y0}" fill="${s.color}"/>`;
+      }
+      paths += `<polyline class="series-line" pathLength="1" points="${pts.join(' ')}" stroke="${s.color}"/>`;
       if (lastI >= 0 && tagFormat) {
         const text = minus(tagFormat(s, s.values[lastI], lastI));   // 인덱스도 넘긴다 — 값으로 역추적하면 부정확하다
         tags.push({
