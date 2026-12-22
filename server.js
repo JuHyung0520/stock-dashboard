@@ -14,29 +14,15 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const toss = require('./toss');
-// 종목 코드 형식은 화면과 서버가 같은 규칙을 써야 한다 — 갈라져서 종목이 사라진 적이 있다
-const { KR_CODE, PEAK_CODE } = require('./public/pure.js');
-const analysis = require('./analysis');
-const M = require('./metrics');
+require('./toss');   // 이름은 안 쓰지만 맨 먼저 — .env 를 여기서 읽는다. lib/core 가 그 뒤에 PORT·HOST 를 본다
 
 /* ── 갈라 둔 곳 ──
  * 한 파일 1,739줄이라 한 곳을 고치려면 전체를 타고 내려가야 했다.
  *   lib/core.js   설정·TTL 캐시·응답 헬퍼   ("어떻게 가져오고 보내는가")
  *   lib/data.js   업스트림 조회·변환        ("어디서 가져오는가")
  *   lib/alerts.js 알림 설정 정제
- * 이름을 그대로 끌어와서 아래 라우트 코드는 한 줄도 바뀌지 않았다. */
-const {
-  PORT, HOST, PUBLIC_DIR, UA, sweepCache, cached,
-  getJSON, num, mapMarketStatus, signed, MIME, sendJSON
-} = require('./lib/core');
-const {
-  krQuotes, krIndices, investorMarketNaver, investorStockNaver, withFallback, investorMarket,
-  investorStock, usProfile, stockProfile, search, usQuotes, usIndicesAndFx,
-  buildOverview, decodeEntities, fmtNewsTime, newsMain, newsForStock, ymd,
-  RANGES, rangeFrom, naverDaily, dailyCached, patchToday, downsample,
-  hlXyz, adrHistory
-} = require('./lib/data');
+ *   routes/*.js   주소별 처리              ("무엇에 답하는가") */
+const { PORT, HOST, PUBLIC_DIR, MIME, sendJSON } = require('./lib/core');
 const { sanitizeAlerts } = require('./lib/alerts');
 
 /* 라우트는 페이지 단위로 갈라 두고 여기서 한 줄로 잇는다. 순서가 곧 우선순위다. */

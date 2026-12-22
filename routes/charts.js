@@ -1,14 +1,10 @@
 /* 지수·시총비교·전고대비·ADR 라우트.
  * 본문은 server.js 에서 그대로 옮겼다 — if 껍데기만 함수로 바뀌었을 뿐이다.
  * 각 항목은 path(정확히 일치) 또는 match(정규식) 중 하나로 자기 주소를 밝힌다. */
-const fs = require('node:fs');
 const path = require('node:path');
 const toss = require('../toss');
-const analysis = require('../analysis');
-const M = require('../metrics');
 const { KR_CODE, PEAK_CODE } = require('../public/pure.js');
-const { sanitizeAlerts } = require('../lib/alerts');
-const { PUBLIC_DIR, UA, cached, getJSON, num, mapMarketStatus, signed, sendJSON } = require('../lib/core');
+const { cached, getJSON, num, mapMarketStatus, signed, sendJSON } = require('../lib/core');
 const D = require('../lib/data');
 const {
   krQuotes, krIndices, investorMarket, investorStock, usProfile, stockProfile, search,
