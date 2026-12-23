@@ -2,7 +2,7 @@
  *
  * 데이터는 localStorage('assets-v2')에만 저장된다. 서버 전송 없음.
  * 구조: { v:2, taxRate, activeAid, accounts:[{aid,name}],
- *         holdings: [{ aid, id, name, isEtf, lots:[{price,qty}], sells:[{price,qty,date}] }] }
+ *         holdings: [{ aid, id, name, isEtf, lots:[{price,qty,date?}], sells:[{price,qty,date}] }] }
  *
  * ── 계좌 도입에서 가장 조심할 것 ──
  * 같은 종목을 일반과 ISA에 동시 보유할 수 있다. 그래서 종목 id 단독으로는 행을 특정할 수 없고
@@ -14,10 +14,10 @@
  * 통화도 계좌별로 섞지 않는다 — 원화와 달러는 끝까지 분리한다(환산하지 않는다).
  *
  * 계산 규칙:
- *  - 가중 평단 = Σ(차수 평단×수량) / Σ수량
- *  - 보유 수량 = Σ매수 − Σ매도 (매도는 가중 평단을 바꾸지 않는다 — 이동평균법)
+ *  - 평단 = 이동평균법. 산 날짜·판 날짜 순서로 밟는다(Pure.position). 날짜 없는 차수는 팔기 전에 산 것으로 본다
+ *  - 보유 수량 = Σ매수 − Σ매도 (매도는 평단을 바꾸지 않는다)
  *  - 거래세 = 평가금 × 세율 (국내 주식만, ETF·미국 면제) — "지금 다 팔면" 기준으로 손익에서 차감
- *  - 실현손익 = (매도가 − 가중평단) × 수량 − 매도금액×세율
+ *  - 실현손익 = (매도가 − 판 시점의 평단) × 수량 − 매도금액×세율
  *  - APR = 수익률 ÷ 보유일수 × 365 (매도일 − 첫 매수 기록일이 없으므로 매도 기록의 date 기준 안내만)
  */
 
@@ -30,6 +30,7 @@ const fmtUS = Pure.fmtUS;
  * v1을 절대 덮어쓰지 않는다. v2로만 쓰고 v1은 읽기 전용으로 동결한다.
  * 문제가 생기면 이 파일만 되돌리면 즉시 원상복구된다. */
 const tryParse = (raw) => { try { return JSON.parse(raw || 'null'); } catch { return null; } };
+const dayNow = () => new Date().toLocaleDateString('sv-SE');   // 내 시계의 오늘. toISOString 은 UTC 라 오전 9시 전엔 어제가 적힌다
 const uid = (p) => `${p}${Math.random().toString(36).slice(2, 8)}`;
 
 function migrateV1toV2(v1) {
@@ -66,7 +67,7 @@ function normalize(d) {
    * null 원소는 렌더를 죽인다. 여기서 한 번에 정규화한다. */
   const cleanLots = (arr) => (Array.isArray(arr) ? arr : [])
     .filter((l) => l && typeof l === 'object')
-    .map((l) => ({ price: Number(l.price) || 0, qty: Number(l.qty) || 0 }));
+    .map((l) => ({ price: Number(l.price) || 0, qty: Number(l.qty) || 0, ...(typeof l.date === 'string' && l.date ? { date: l.date } : {}) }));
   const cleanSells = (arr) => (Array.isArray(arr) ? arr : [])
     .filter((x) => x && typeof x === 'object')
     .map((x) => ({ price: Number(x.price) || 0, qty: Number(x.qty) || 0, date: typeof x.date === 'string' ? x.date : '' }));
@@ -210,15 +211,11 @@ async function refreshQuotes() {
 function calc(h) {
   const q = state.quotes.get(h.id);
   const isKR = h.id.startsWith('KR:');
-  const lots = h.lots.filter((l) => l.price > 0 && l.qty > 0);
-  const buyQty = lots.reduce((a, l) => a + l.qty, 0);
-  const sellQty = (h.sells || []).reduce((a, s) => a + (s.qty > 0 ? s.qty : 0), 0);
   /* 매도 수량이 매수 기록을 넘으면(무상증자분·타 계좌 물량을 헷갈려 넣는 흔한 실수)
    * 보유수량이 음수가 되고, 그 음수 평가금·매입금이 상단 합계에 그대로 더해진다.
    * 0으로 막고 대신 '기록이 안 맞는다'는 신호를 올린다 — 조용히 계산하면 총합이 거짓이 된다. */
-  const oversold = sellQty > buyQty;
-  const qty = Math.max(0, buyQty - sellQty);
-  const avg = buyQty ? lots.reduce((a, l) => a + l.price * l.qty, 0) / buyQty : 0;
+  const { avg, qty, buyQty, sellQty, oversold, misordered, soldAt } = Pure.position(h.lots, h.sells);
+  const firstBuy = [h.firstBuyDate, ...h.lots.map((l) => l.date)].filter(Boolean).sort()[0];
 
   const price = q?.price ?? null;                     // 실시간(장중) 또는 종가
   const cost = avg * qty;
@@ -232,17 +229,18 @@ function calc(h) {
   // 실현손익
   const realized = (h.sells || []).map((s) => {
     if (!(s.price > 0 && s.qty > 0)) return null;
-    const gross = (s.price - avg) * s.qty;
+    const at = soldAt.get(s);                        // 그때의 평단 — 나중에 더 사도 이미 번 돈은 안 바뀐다
+    const gross = (s.price - at) * s.qty;
     const sTax = s.price * s.qty * taxRate;
     const net = gross - sTax;
-    const r = avg > 0 ? (net / (avg * s.qty)) * 100 : null;
+    const r = at > 0 ? (net / (at * s.qty)) * 100 : null;
     /* APR 은 보유 기간이 실제로 알려져 있을 때만 낸다.
      * firstBuyDate 는 '처음 수량을 입력한 날'이지 실제 첫 매수일이 아니다.
      * 오늘 입력하고 오늘 매도를 적으면 days=1 로 클램프되어 +1,767% 같은 값이 찍히는데,
      * 이건 정보가 아니라 소음이다. 최소 보유일을 넘길 때만 표시한다. */
     let apr = null;
-    if (r != null && s.date && h.firstBuyDate) {
-      const days = (new Date(s.date) - new Date(h.firstBuyDate)) / 86400000;
+    if (r != null && s.date && firstBuy) {
+      const days = (new Date(s.date) - new Date(firstBuy)) / 86400000;
       if (days >= 7) apr = (r / days) * 365;
     }
     return { ...s, net, rate: r, apr, __src: s };
@@ -250,7 +248,7 @@ function calc(h) {
   const realizedNet = realized.reduce((a, r) => a + r.net, 0);
   const gap = qty > 0 ? Pure.toAvg(price, avg) : null;   // 지금 주가에서 평단까지
 
-  return { q, isKR, qty, buyQty, sellQty, oversold, avg, gap, price, taxRate, cost, evalAmt, tax, pnlGross, pnlNet, rate, realized, realizedNet,
+  return { q, isKR, qty, buyQty, sellQty, oversold, misordered, avg, gap, price, taxRate, cost, evalAmt, tax, pnlGross, pnlNet, rate, realized, realizedNet,
            marketState: q?.marketState ?? null, currency: q?.currency || (isKR ? 'KRW' : 'USD') };
 }
 
@@ -403,6 +401,7 @@ function renderHoldings() {
   const rowHtml = (h) => {
     const c = calc(h);
     const isOpen = state.openKey === keyOf(h);
+    const dated = (h.sells || []).length > 0 || h.lots.some((l) => l.date);   // 판 적이 없으면 순서가 평단에 영향이 없어 날짜를 묻지 않는다
     const badge = `<span class="badge ${c.isKR ? 'kr' : 'us'}">${c.isKR ? (h.isEtf ? 'ETF' : '국내') : '미국'}</span>`;
     const ext = c.q?.extPrice
       ? `<span class="sub ${cls(c.q.extPct)}">NXT ${moneyShort(c.q.extPrice, c.currency)} ${pct(c.q.extPct)}</span>` : '';
@@ -428,16 +427,19 @@ function renderHoldings() {
         <div>
           <div class="hd-title">분할매수 차수 (평단 · 수량)</div>
           ${h.lots.map((l, i) => `
-            <div class="lot-row">
+            <div class="lot-row${dated ? ' dated' : ''}">
               <span class="lot-no">${i + 1}차</span>
               <input type="number" inputmode="decimal" step="any" min="0" placeholder="평단"
                 data-lot-price="${i}" value="${l.price || ''}">
               <input type="number" inputmode="numeric" step="any" min="0" placeholder="수량"
                 data-lot-qty="${i}" value="${l.qty || ''}">
+              ${dated ? `<input type="date" data-lot-date="${i}" value="${esc(l.date || '')}" aria-label="${i + 1}차 산 날짜" title="산 날짜">` : ''}
               <span class="lot-sum">${l.price > 0 && l.qty > 0 ? moneyShort(l.price * l.qty, c.currency) : ''}</span>
               <button class="x-btn" data-del-lot="${i}" title="차수 삭제">✕</button>
             </div>`).join('')}
           <button class="add-line" data-add-lot>+ 매수 차수 추가</button>
+          ${c.misordered ? '<p class="lot-hint warn">산 날짜보다 판 날짜가 빨라요. 날짜를 빼고 계산했으니 확인해 주세요.</p>'
+            : dated ? '<p class="lot-hint">팔고 나서 산 차수는 산 날짜를 넣어야 증권사 평단과 맞아요. 비워 두면 팔기 전에 산 걸로 계산해요.</p>' : ''}
           ${c.buyQty ? `<div class="realized-sum"><span>가중 평단</span><b>${moneyShort(c.avg, c.currency)} × ${fmtKR.format(c.qty)}주</b></div>` : ''}
         </div>
         <div>

@@ -283,7 +283,7 @@ async function candles(symbol, { interval = '1d', count = 100 } = {}) {
   const rows = r?.candles || r?.records || [];
   // 최신이 index 0 (다른 엔드포인트와 규약 통일)
   return rows.map((c) => ({
-    date: c.timestamp?.slice(0, 10),
+    date: c.timestamp?.slice(0, 10), time: c.timestamp?.slice(11, 16),   // time 은 분봉에서만 뜻이 있다
     open: int(c.openPrice), high: int(c.highPrice),
     low: int(c.lowPrice), close: int(c.closePrice),
     volume: int(c.volume),

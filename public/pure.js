@@ -149,6 +149,16 @@
     return n;
   }
 
+  /* 서버가 준 연속일(어제까지)에 오늘을 더한다. 오늘 방향이 같으면 하루 더, 다르면 '끊겼다'.
+   * 세력좌표가 어제까지만 세서 오늘 페이지는 8일, 세력좌표는 7일이라고 서로 다른 말을 했다. */
+  function run(st, today) {
+    const sign = Math.sign(today || 0);
+    if (!st) return sign ? { direction: sign > 0 ? 'buy' : 'sell', days: 1, flipped: false } : null;
+    if (!sign) return { ...st, flipped: false };
+    const same = sign === (st.direction === 'buy' ? 1 : -1);
+    return { direction: st.direction, days: st.days + (same ? 1 : 0), flipped: !same };
+  }
+
   /* 1분 시세 [{t:'09:00', p}] 와 전일 종가로 시가·고가·저가·종가와 각각의 시각, 전일 대비 % 를 낸다.
    * '저가 마감'은 종가가 저가의 0.1% 안이면 — 정확히 같을 때만 치면 1틱 차이에 문장이 바뀐다. */
   function sessionStats(points, prevClose) {
@@ -286,6 +296,36 @@
   const toAvg = (price, avg) => (price > 0 && avg > 0 ? (avg / price - 1) * 100 : null);
   // 거래세까지 내고 본전이 되려면. 세금은 판 금액에서 떼므로 평단보다 조금 더 올라야 한다
   const toEven = (price, avg, tax) => (price > 0 && avg > 0 && tax < 1 ? (avg / (price * (1 - tax)) - 1) * 100 : null);
+  /* 산 기록·판 기록을 날짜 순서로 밟아 지금 평단을 낸다(이동평균법 — 증권사와 같은 방식).
+   * 팔아도 평단은 그대로고, 판 뒤에 산 것은 '남은 수량'하고만 섞인다. 전에는 순서를 모르고 전부 평균 내서
+   * 10주@100 → 5주 매도 → 10주@50 이 75 로 나왔다(증권사 66.67). 판 시점의 평단도 나중 매수에 따라 바뀌었다.
+   * 날짜 없는 차수는 팔기 전에 산 것으로 본다 — 날짜 칸이 없던 때의 기록이 그대로 같은 값이 나오게. */
+  function position(lots, sells) {
+    const EPS = 1e-9, day = (x) => x.date || '';
+    const buys = (lots || []).filter((l) => l.price > 0 && l.qty > 0), outs = (sells || []).filter((s) => s.qty > 0);
+    const sum = (a) => a.reduce((n, x) => n + x.qty, 0), buyQty = sum(buys), sellQty = sum(outs);
+    function walk(days, of) {
+      let held = 0, cost = 0, avg = 0, ok = true; const soldAt = new Map();
+      const buy = (b) => { held += b.qty; cost += b.price * b.qty; avg = cost / held; };
+      const sell = (s) => {
+        soldAt.set(s, avg); held -= s.qty;
+        if (held < -EPS) ok = false;
+        if (held < EPS) { held = 0; cost = 0; } else cost = avg * held;      // 다 팔면 다음 매수부터 새 평단
+      };
+      for (const d of days) {
+        const b = of(buys, d), s = of(outs, d);
+        // 같은 날이면 판 것부터(팔고 다시 산 경우). 들고 있던 것보다 많이 팔았으면 그날 산 것을 판 것이다
+        if (d && held + EPS >= sum(s)) { s.forEach(sell); b.forEach(buy); } else { b.forEach(buy); s.forEach(sell); }
+      }
+      return { avg, ok, soldAt };
+    }
+    const oversold = sellQty > buyQty + EPS;
+    let r = walk([...new Set([...buys, ...outs].map(day))].sort(), (a, d) => a.filter((x) => day(x) === d));
+    const misordered = !r.ok && !oversold;                                   // 사기도 전에 판 날짜 — 날짜를 못 믿으니 빼고 센다
+    if (!r.ok) r = walk([''], (a) => a);
+    const left = buyQty - sellQty;
+    return { avg: r.avg, qty: left > EPS ? left : 0, buyQty, sellQty, oversold, misordered, soldAt: r.soldAt };
+  }
   // 추가 매수 뒤의 평단. qty 는 '지금 들고 있는' 수량이다 — 이미 판 주식은 평단에 끼지 않는다(이동평균법)
   function averageDown(avg, qty, addPrice, addQty) {
     if (![avg, qty, addPrice, addQty].every((x) => Number.isFinite(x) && x > 0)) return null;
@@ -312,5 +352,5 @@
     initialCellState, isUsableGrid, repairGrid,
     streak, sessionStats, sessionNarrative, flowNarrative, fEok,
     sweep, sideShare, monthSummary, withLive, won, usd,
-    toAvg, toEven, averageDown };
+    toAvg, toEven, averageDown, position, run };
 }));

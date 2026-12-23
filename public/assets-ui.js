@@ -12,12 +12,12 @@ $('#holdingsBody').addEventListener('click', (e) => {
   if (!h) return;
 
   if (e.target.closest('[data-add-lot]')) {
-    h.lots.push({ price: 0, qty: 0 });
+    h.lots.push({ price: 0, qty: 0, ...((h.sells || []).length ? { date: dayNow() } : {}) });   // 판 적이 있으면 '팔고 나서 산 것'이 보통이다
     save(); reopen(key); return;
   }
   if (e.target.closest('[data-add-sell]')) {
     h.sells = h.sells || [];
-    h.sells.push({ price: 0, qty: 0, date: new Date().toISOString().slice(0, 10) });
+    h.sells.push({ price: 0, qty: 0, date: dayNow() });
     save(); reopen(key); return;
   }
   const delLot = e.target.closest('[data-del-lot]');
@@ -55,10 +55,11 @@ $('#holdingsBody').addEventListener('input', (e) => {
   const v = t.type === 'date' ? t.value : parseFloat(t.value) || 0;
   if (t.dataset.lotPrice != null) h.lots[+t.dataset.lotPrice].price = v;
   else if (t.dataset.lotQty != null) h.lots[+t.dataset.lotQty].qty = v;
+  else if (t.dataset.lotDate != null) h.lots[+t.dataset.lotDate].date = t.value;
   else if (t.dataset.sellPrice != null) h.sells[+t.dataset.sellPrice].price = v;
   else if (t.dataset.sellQty != null) h.sells[+t.dataset.sellQty].qty = v;
   else if (t.dataset.sellDate != null) h.sells[+t.dataset.sellDate].date = t.value;
-  if (!h.firstBuyDate && h.lots.some((l) => l.qty > 0)) h.firstBuyDate = new Date().toISOString().slice(0, 10);
+  if (!h.firstBuyDate && h.lots.some((l) => l.qty > 0)) h.firstBuyDate = dayNow();
   save();
   renderSummary();   // 합계만 갱신 — 입력 중 전체 재렌더하면 커서가 날아간다
 });
@@ -225,7 +226,7 @@ $('#exportBtn').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `assets-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `assets-${dayNow()}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
 });

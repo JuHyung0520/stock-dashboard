@@ -98,10 +98,8 @@ function renderStats(d) {
     const vs20 = b.avg20 && Math.abs(b.avg20) > 1 && b.today != null
       ? `20일평 대비 ${(b.today / b.avg20) < 0 ? '반대 방향' : '×' + Math.abs(b.today / b.avg20).toFixed(1)}`
       : null;
-    // 연속일수는 오늘(잠정)을 빼고 센 값이다. 오늘 부호가 그 방향과 다르면
-    // "매수 5일"을 그대로 붙이면 음수 값 옆에 붙어 헷갈리므로 반전으로 표기한다.
-    const st = p.streak;
-    const flipped = st && b.today != null && Math.sign(b.today) !== (st.direction === 'buy' ? 1 : -1);
+    // 서버의 연속일은 어제까지다. 오늘까지 더한 값으로 적는다 — '오늘' 페이지와 같은 말을 하도록
+    const st = Pure.run(p.streak, b.today), flipped = st && st.flipped;
     const badge = !st ? ''
       : flipped
         ? `<span class="sc-streak flip">직전 ${st.direction === 'buy' ? '매수' : '매도'} ${st.days}일 → 반전</span>`
@@ -198,8 +196,7 @@ function renderMatrix(d) {
 
     // 요약: 연속일수 + 순위
     const sum = cell('', 'm-summary');
-    const st = r.streak;
-    const flip = st && seq[0] != null && Math.sign(seq[0]) !== (st.direction === 'buy' ? 1 : -1);
+    const st = Pure.run(r.streak, seq[0]), flip = st && st.flipped;
     sum.innerHTML = `
       <span class="m-streak ${flip ? 'flip' : st ? (st.direction === 'buy' ? 'buy-t' : 'sell-t') : 'flat-t'}">${
         st ? `${st.direction === 'buy' ? '매수' : '매도'} ${st.days}일${flip ? '↺' : ''}` : '—'}</span>
@@ -310,11 +307,11 @@ function renderSplit(d) {
   // 양쪽을 같은 척도로 재야 "금융투자가 압도적"이라는 게 눈에 보인다
   const maxAbs = Math.max(...[...s.buyers, ...s.sellers].map((m) => Math.abs(m.value)), 1);
   const item = (m) => {
-    const w = (Math.abs(m.value) / maxAbs) * 100;
+    const w = (Math.abs(m.value) / maxAbs) * 100, st = Pure.run(m.streak, m.value);
     return `
     <div class="split-item">
       <div class="si-top">
-        <span class="si-name">${esc(m.label)}${m.streak ? `<span class="si-streak">${m.streak.direction === 'buy' ? '매수' : '매도'}${m.streak.days}일</span>` : ''}</span>
+        <span class="si-name">${esc(m.label)}${st ? `<span class="si-streak">${st.direction === 'buy' ? '매수' : '매도'} ${st.days}일${st.flipped ? ' → 반전' : '째'}</span>` : ''}</span>
         <span class="si-val ${dirClass(m.value)}">${eok(m.value)}억</span>
       </div>
       <div class="si-track"><div class="si-bar ${m.value >= 0 ? 'buy' : 'sell'}" style="width:${w.toFixed(1)}%"></div></div>

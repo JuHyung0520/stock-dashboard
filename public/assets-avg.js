@@ -19,7 +19,7 @@ const AvgDown = (() => {
   function base() {
     if (key === MANUAL) return { avg: field('#avAvg'), qty: field('#avQty'), price: field('#avPrice'), cur: $('#avCur').value, tax: 0, whole: $('#avCur').value === 'KRW' };
     const x = owned().find((o) => keyOf(o.h) === key);
-    return x && { avg: x.c.avg, qty: x.c.qty, price: x.c.price, cur: x.c.currency, tax: x.c.taxRate, whole: x.c.isKR, sold: x.c.sellQty > 0 };
+    return x && { avg: x.c.avg, qty: x.c.qty, price: x.c.price, cur: x.c.currency, tax: x.c.taxRate, whole: x.c.isKR };
   }
 
   function drawPick(list) {
@@ -75,8 +75,7 @@ const AvgDown = (() => {
         <div class="gc-stats av-stats">${stat('추가로 드는 돈', money(r.add, b.cur))}${stat('총 수량', `${nQty(r.qty)}주`)}${stat('총 투입금', money(r.cost, b.cur))}${
           b.tax && g1 > 0 ? stat('거래세까지 치면', pct(Pure.toEven(b.price, r.avg, b.tax))) : ''}${
           b.price && Math.abs(p / b.price - 1) > 1e-9 && r.avg > p ? stat('매수가에서 새 평단까지', pct(Pure.toAvg(p, r.avg))) : ''}</div>`
-        + (p > b.avg ? '<p class="av-hint">지금 평단보다 비싸게 사는 거라 평단이 올라가요.</p>' : '')
-        + (b.sold ? '<p class="av-hint">판 기록이 있는 종목이에요. 여기는 남은 수량으로 계산해서, 보유 탭에 새 차수를 넣었을 때 나오는 평단과 다를 수 있어요.</p>' : '');
+        + (p > b.avg ? '<p class="av-hint">지금 평단보다 비싸게 사는 거라 평단이 올라가요.</p>' : '');
     }
     setHtml('#avOut', out);
 

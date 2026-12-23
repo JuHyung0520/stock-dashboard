@@ -176,7 +176,7 @@ $('#gridList').addEventListener('click', (e) => {
   const P = gridBoundaries(g);
   const isKR = g.id.startsWith('KR:');
   const taxRate = (isKR && !g.isEtf) ? state.taxRate / 100 : 0;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayNow();
   g.fills = g.fills || [];
 
   if (btn.dataset.buyCell != null) {
@@ -264,7 +264,7 @@ $('#gnCreate').addEventListener('click', () => {
     aid: state.activeAid === 'all' ? state.accounts[0].aid : state.activeAid,
     id: gnStock.id, name: gnStock.name, isEtf: !!gnStock.isEtf,
     lower, upper, cells, qty,
-    start, startDate: new Date().toISOString().slice(0, 10),
+    start, startDate: dayNow(),
     // 시작가 이상에서 '사는' 칸(buyPx ≥ start)은 시작가 진입 보유로 초기화
     cellState: Pure.initialCellState(lower, upper, cells, start),   // 복구와 같은 규칙(pure.js)
     fills: [],

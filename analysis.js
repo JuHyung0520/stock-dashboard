@@ -15,6 +15,7 @@
  */
 
 const M = require('./metrics');
+const { run } = require('./public/pure.js');
 
 /* 주체 정의 — 화면 행 순서와 일치 */
 const ACTORS = [
@@ -141,9 +142,9 @@ function verdict(positions, { split } = {}) {
       ? `최근 ${rk.of}거래일 만에 최대`
       : `최근 ${rk.of}거래일 중 ${rk.rank}위`);
   }
-  if (lead.streak && lead.streak.days > 1) {
-    bits.push(`${lead.streak.direction === 'buy' ? '순매수' : '순매도'} ${lead.streak.days}일째`);
-  }
+  // 오늘까지 센다. 어제까지만 세면 '순매도' 제목 밑에 '순매수 5일째'가 붙는다
+  const st = run(lead.streak, lead.today);
+  if (st && st.days > 1) bits.push(`${st.direction === 'buy' ? '순매수' : '순매도'} ${st.days}일${st.flipped ? ' 뒤 반전' : '째'}`);
 
   const missing = positions.filter((p) => p.missing).map((p) => p.label);
 
@@ -233,4 +234,4 @@ function scanStock({ code, name, flows, candles }) {
   };
 }
 
-module.exports = { ACTORS, buildMarket, scanStock, seriesFor, actorPosition, institutionSplit, findTraitors };
+module.exports = { ACTORS, buildMarket, scanStock, seriesFor, actorPosition, institutionSplit, findTraitors, verdict };

@@ -138,7 +138,7 @@ function tradingEdge(records, closeByDate, pick) {
  * 오늘은 장중 잠정치라 뒤집힐 수 있으므로 기본은 전일(index 1)부터 센다. */
 function streak(series, { includeToday = false } = {}) {
   const s = series.filter((v) => v != null);
-  const start = includeToday ? 0 : 1;
+  const start = includeToday || series[0] == null ? 0 : 1;   // 오늘 값이 아직 없으면 맨 앞이 곧 어제다
   if (s.length <= start || !s[start]) return null;
   const sign = Math.sign(s[start]);
   let i = start;

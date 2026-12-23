@@ -128,7 +128,7 @@ module.exports = [
             if (!base) return null;
             return {
               code: c,
-              points: asc.map((x) => ({ t: x.date, v: ((x.close / base) - 1) * 100, close: x.close })),
+              points: asc.map((x) => ({ t: range === '1D' && x.time ? `${x.date} ${x.time}` : x.date, v: ((x.close / base) - 1) * 100, close: x.close })),
             };
           } catch (e) { if (e.code === 'TOSS_BLOCKED') throw e; return null; }   // 막힘은 감추지 않는다
         }));

@@ -90,6 +90,10 @@ async function renderRelative() {
     // 막혔으면 이유를, 그냥 비었으면 '데이터 없음'을 — 둘을 같은 문구로 뭉치면 무엇을 해야 할지 모른다
     if (d.unavailable || !d.series?.length) { Chart.clear(box, `<div class="inv-empty">${esc(d.reason || '차트 데이터 없음')}</div>`); return; }
 
+    // 분봉은 날짜가 아니라 시각이 필요하다. 어제 것이 섞이면 그 점에만 날짜를 붙인다
+    const ts = d.series[0].points.map((p) => p.t || ''), lastDay = ts[ts.length - 1].slice(0, 10);
+    const when = (t) => (t.length > 10 ? (t.slice(0, 10) === lastDay ? '' : `${t.slice(5, 10).replace('-', '/')} `) + t.slice(11) : t);
+
     // 계열마다 종가를 함께 실어 끝점 태그에 "가격 +등락%"을 찍는다
     Chart.line(box, {
       series: d.series.map((sr) => ({
@@ -100,7 +104,7 @@ async function renderRelative() {
         closes: sr.points.map((p) => p.close),
         readout: (v, i) => `${fmtKR.format(sr.points[i].close)} ${pct(v)}`,
       })),
-      labels: d.series[0].points.map((p) => p.t),
+      labels: ts.map(when),
       height: 300,
       includeZero: true,
       zeroLine: true,
@@ -121,7 +125,7 @@ async function renderRelative() {
     /* 1D 는 '기준일'이 아니라 '가장 오래된 분봉'이 0% 다 — 토스가 200봉만 주기 때문에
      * 장 후반엔 그 시작점이 09:00 이 아니라 두어 시간 전이 된다. 그걸 기준일이라 부르면 거짓말이 된다. */
     $('#chartNote').textContent = state.range === '1D'
-      ? `${first?.t || '첫 분봉'}=0% 기준 · 분봉 ${maxN}개 (토스 캔들 상한 200 — 장 후반엔 최근 200분만 표시되어 시가 기준이 아닙니다)`
+      ? `${first?.t ? when(first.t) : '첫 분봉'}=0% 기준 · 분봉 ${maxN}개 (토스 캔들 상한 200 — 장 후반엔 최근 200분만 표시되어 시가 기준이 아닙니다)`
       : `${first?.t || '기준일'}=0% 기준 · ~ 오늘 (${maxN}거래일)`;
     everLoaded = true;
     markUpdated(true);

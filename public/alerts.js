@@ -64,6 +64,12 @@ async function renderDaemon() {
     }
     const ago = st.lastRunAt ? Math.round((Date.now() - st.lastRunAt) / 60000) : null;
     const stale = ago == null || ago > 5;
+    // 꺼 둔 상태에서 '정상 동작 중'이라 하면 알림이 오는 줄 안다
+    if (state.savedOn === false) {
+      box.innerHTML = `<div class="dstate"><b>알림 꺼짐</b>
+        <span>조건을 만족해도 알리지 않습니다.${stale ? '' : ' 1분마다 깨어나 꺼진 것만 확인하고 바로 끝납니다.'}</span></div>`;
+      return;
+    }
     box.innerHTML = `<div class="dstate ${stale ? 'warn' : 'ok'}">
       <b>${stale ? '데몬이 멈춰 있을 수 있습니다' : '정상 동작 중'}</b>
       <span>
@@ -286,6 +292,7 @@ $('#saveBtn').addEventListener('click', async () => {
       return;
     }
     setDirty(false);
+    state.savedOn = state.cfg.enabled !== false; renderDaemon();
     markUpdated(true, `저장됨 ${new Date().toLocaleTimeString('en-GB', { hour12: false })}`);
   } catch (e) {
     $('#saveMsg').textContent = `저장 실패: ${e.message}`;
@@ -323,7 +330,7 @@ async function load() {
     state.cfg = await api('/api/alerts');
     state.cfg.targets = state.cfg.targets || [];
     state.cfg.grids = state.cfg.grids || [];
-    $('#enabledToggle').checked = state.cfg.enabled !== false;
+    $('#enabledToggle').checked = state.savedOn = state.cfg.enabled !== false;   // savedOn: 저장된 값. 체크만 하고 저장 안 한 것과 구분한다
     renderTargets();
     renderGrids();
     markUpdated(true);
