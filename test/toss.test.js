@@ -101,3 +101,18 @@ test('랭킹은 전부 오늘 누적(1d)으로 묻는다 — realtime 은 최근
   for (const k of ['gainers', 'losers', 'amount', 'volume']) await t.rankings(k);
   assert.deepEqual(asked, ['TOP_GAINERS:1d', 'TOP_LOSERS:1d', 'MARKET_TRADING_AMOUNT:1d', 'MARKET_TRADING_VOLUME:1d']);
 });
+
+test('요청이 몰려 429 가 와도 잠깐 쉬었다 다시 묻는다 — 끝내 안 되면 세 번에서 멈춘다', async () => {
+  const run = async (rejects) => {
+    let n = 0;
+    const t = freshToss(async (url) => {
+      if (String(url).includes('/oauth2/token')) return resp(200, { access_token: 'x', expires_in: 3600 });
+      n += 1; return n <= rejects ? resp(429, 'slow down') : resp(200, { result: 'ok' });
+    });
+    const out = await t.call('/api/v1/stocks').catch((e) => e.message);
+    return [out, n];
+  };
+  assert.deepEqual(await run(1), ['ok', 2]);
+  const [msg, n] = await run(99);
+  assert.match(msg, /429/); assert.equal(n, 3);
+});

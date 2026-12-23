@@ -373,9 +373,10 @@ async function renderScan() {
   const nameBy = Object.fromEntries(watchlist.map((w) => [w.id.slice(3), w.name]));
 
   try {
-    const { stocks, unavailable, reason } = await api(`/api/flow/scan?codes=${codes.join(',')}`);
+    const { stocks, failed = [], unavailable, reason } = await api(`/api/flow/scan?codes=${codes.join(',')}`);
+    const lost = failed.length ? `${failed.map((c) => esc(nameBy[c] || c)).join(', ')} — 잠시 받지 못해 빠져 있어요. 새로고침하면 다시 받아요.` : '';
     if (unavailable) { wrap.innerHTML = `<div class="fempty">${Pure.esc(reason || '토스 API 키가 필요해요')}</div>`; return; }
-    if (!stocks?.length) { wrap.innerHTML = '<div class="fempty">데이터 없음</div>'; return; }
+    if (!stocks?.length) { wrap.innerHTML = `<div class="fempty">${lost || '데이터 없음'}</div>`; return; }
 
     // 세력이 세게 들어온 종목이 위로 — 등록 순서는 여기선 의미가 없다
     const heat = (s) => Math.abs(s.foreign?.intensity || 0) + Math.abs(s.institution?.intensity || 0);
@@ -408,6 +409,7 @@ async function renderScan() {
             <td class="ar num">${s.volumeRatio != null ? s.volumeRatio.toFixed(2) + '배' : '—'}</td>
           </tr>`).join('')}</tbody>
       </table>
+      ${lost ? `<p class="scan-foot">⚠ ${lost}</p>` : ''}
       ${stocks.every((s) => s.pensionFund == null)
         ? '<p class="scan-foot">연기금 열이 비어 있는 건 오류가 아니에요 — 종목별 기관 세부는 장 마감 후 확정치에서 채워집니다.</p>'
         : ''}

@@ -111,7 +111,14 @@ async function getToken() {
 }
 
 /* ── 공통 호출 ── */
-async function call(pathname, params = {}, retried = false) {
+/* 429 는 '1초에 너무 많이 물었다'는 뜻이라 조금 쉬면 풀린다. 서버를 막 켰을 때 여러 화면이 한꺼번에 물으면
+ * 걸리는데, 전에는 바로 포기해서 그 종목이 화면에서 말없이 빠졌다. 두 번까지, 서로 어긋나게 쉬었다 다시 묻는다. */
+const wait429 = (res, n) => {
+  const asked = Number(res.headers.get('Retry-After'));
+  return Math.min(asked > 0 ? asked * 1000 : 700 * (n + 1), 3000) + Math.random() * 300;
+};
+
+async function call(pathname, params = {}, retried = false, busy = 0) {
   const url = new URL(BASE + pathname);
   for (const [k, v] of Object.entries(params)) {
     if (v != null) url.searchParams.set(k, v);
@@ -124,13 +131,17 @@ async function call(pathname, params = {}, retried = false) {
   // 토큰이 죽었으면(다른 곳에서 재발급했거나 만료) 한 번만 재발급 후 재시도
   if (res.status === 401 && !retried) {
     token = null;
-    return call(pathname, params, true);
+    return call(pathname, params, true, busy);
   }
   if (res.status === 403) {
     throw new Error('토스 403 — 허용 IP에 현재 공인 IP가 등록되어 있는지 확인하세요 (설정 > Open API > 허용 IP 관리)');
   }
   if (res.status === 429) {
-    throw new Error(`토스 429 rate limit — ${res.headers.get('Retry-After') || '?'}초 후 재시도`);
+    if (busy < 2) {
+      await new Promise((r) => setTimeout(r, wait429(res, busy)));
+      return call(pathname, params, retried, busy + 1);
+    }
+    throw new Error('토스 429 — 요청이 몰려 두 번 쉬었다 물어도 거절됐습니다');
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '');

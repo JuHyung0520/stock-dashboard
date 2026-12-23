@@ -4,7 +4,7 @@
 const path = require('node:path');
 const toss = require('../toss');
 const analysis = require('../analysis');
-const { cached, sendJSON } = require('../lib/core');
+const { cache, cached, sendJSON } = require('../lib/core');
 const D = require('../lib/data');
 const {
   krQuotes, krIndices, investorMarket, investorStock, usProfile, stockProfile, search,
@@ -31,9 +31,10 @@ module.exports = [
         .split(',').map((c) => c.trim()).filter((c) => /^\w+$/.test(c)).slice(0, 12);
       if (!codes.length) return sendJSON(res, 200, { stocks: [] });
 
-      const data = await cached(`scan:${codes.join(',')}`, 120000, async () => {
+      const key = `scan:${codes.join(',')}`;
+      const data = await cached(key, 120000, async () => {
         // STOCK_TRADING_TREND 10/s · MARKET_DATA_CHART 20/s — 3종목씩 끊어 여유 있게
-        const out = [];
+        const out = [], failed = [];
         for (let i = 0; i < codes.length; i += 3) {
           const batch = await Promise.all(codes.slice(i, i + 3).map(async (code) => {
             try {
@@ -45,13 +46,16 @@ module.exports = [
             } catch (e) {
               if (e.code === 'TOSS_BLOCKED') throw e;   // 막힘은 감추지 않는다
               console.warn(`[스캔] ${code} 실패: ${e.message}`);
+              failed.push(code);
               return null;
             }
           }));
           out.push(...batch.filter(Boolean));
         }
-        return { stocks: out };
+        return { stocks: out, failed };
       });
+      // 빠진 종목이 있는 결과를 2분이나 붙들지 않는다 — 10초 뒤엔 다시 묻게
+      if (data.failed.length && cache.get(key)) cache.get(key).ttl = 10000;
       return sendJSON(res, 200, data);
     } },
 ];
