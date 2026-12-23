@@ -29,6 +29,7 @@ $('#holdingsBody').addEventListener('click', (e) => {
     state.holdings = state.holdings.filter((x) => keyOf(x) !== key);
     save(); forceRender(); return;
   }
+  if (e.target.closest('[data-avg-calc]')) { AvgDown.open(key); return; }
   if (e.target.closest('[data-toggle]')) {
     state.openKey = state.openKey === key ? null : key;
     forceRender();
@@ -40,6 +41,7 @@ $('#holdingsBody').addEventListener('click', (e) => {
 function forceRender() {
   renderAccounts(); renderSummary(); renderHoldings();
   if (!$('#gridPanel').hidden) renderGrids();
+  AvgDown.refresh();
 }
 function reopen(key) { state.openKey = key; forceRender(); }
 

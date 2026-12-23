@@ -11,7 +11,7 @@ const Interact = (() => {
 
   /* ── ① 물결 ── */
   const PRESS = '.tab, .vt, .flow-link, .theme-btn, .pal-item, .pal-skin, .retry-btn, .inv-verdict, .scard, .peak-row, .h-row, '
-    + '.index-card[data-id], .quotes tbody tr[data-id], .search-item, .news-list a';
+    + '.av-case, .index-card[data-id], .quotes tbody tr[data-id], .search-item, .news-list a';
   addEventListener('pointerdown', (e) => {
     const el = e.target.closest?.(PRESS);
     if (!el || e.button || el.disabled || calm.matches || e.target.closest('input, select, .remove-btn, .card-rm')) return;

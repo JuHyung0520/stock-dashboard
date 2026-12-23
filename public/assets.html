@@ -52,6 +52,7 @@
   <div class="view-toggle atab" id="assetTabs">
     <button class="vt active" data-atab="holdings">보유</button>
     <button class="vt" data-atab="grid">그리드</button>
+    <button class="vt" data-atab="avg">물타기</button>
   </div>
 
   <!-- 보유 종목 -->
@@ -106,6 +107,31 @@
     </details>
   </main>
 
+  <!-- 물타기 계산기 — 계산만 한다. 저장된 자산은 바꾸지 않는다 -->
+  <main class="panel" id="avgPanel" hidden>
+    <div class="panel-head">
+      <h2>물타기 계산기</h2>
+      <span class="panel-note">계산만 해요 — 저장된 자산은 바뀌지 않아요</span>
+    </div>
+    <div class="av-pick" id="avPick" role="group" aria-label="종목 고르기"></div>
+    <div class="av-now" id="avNow"></div>
+    <div class="gn-grid av-manual" id="avManual" hidden>
+      <label>통화 <select id="avCur"><option value="KRW">원</option><option value="USD">달러</option></select></label>
+      <label>내 평단 <input type="number" id="avAvg" inputmode="decimal" step="any" min="0" placeholder="예: 80000"></label>
+      <label>보유 수량 <input type="number" id="avQty" inputmode="decimal" step="any" min="0" placeholder="예: 10"></label>
+      <label>현재가 <input type="number" id="avPrice" inputmode="decimal" step="any" min="0" placeholder="예: 60000"></label>
+    </div>
+    <div class="hd-title av-step">얼마나 더 살까?</div>
+    <div class="gn-grid">
+      <label>추가 매수가 <input type="number" id="avAddPrice" inputmode="decimal" step="any" min="0"></label>
+      <label>추가 수량 <input type="number" id="avAddQty" inputmode="decimal" step="any" min="0" placeholder="몇 주"></label>
+      <label>또는 금액 <input type="number" id="avAddAmt" inputmode="decimal" step="any" min="0" placeholder="얼마"></label>
+    </div>
+    <div class="av-out" id="avOut"></div>
+    <div id="avCases"></div>
+    <p class="gn-info">거래 수수료는 넣지 않았어요. 매매 권유가 아니라 계산 결과예요.</p>
+  </main>
+
   <!-- 백업 -->
   <section class="backup-row">
     <button class="tab" id="exportBtn">JSON 내보내기</button>
@@ -123,6 +149,7 @@
   <script src="assets.js"></script>
   <script src="assets-ui.js"></script>
   <script src="assets-grid.js"></script>
+  <script src="assets-avg.js"></script>
   <script src="assets-boot.js"></script>
 </body>
 </html>

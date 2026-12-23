@@ -248,8 +248,9 @@ function calc(h) {
     return { ...s, net, rate: r, apr, __src: s };
   }).filter(Boolean);
   const realizedNet = realized.reduce((a, r) => a + r.net, 0);
+  const gap = qty > 0 ? Pure.toAvg(price, avg) : null;   // 지금 주가에서 평단까지
 
-  return { q, isKR, qty, buyQty, sellQty, oversold, avg, cost, evalAmt, tax, pnlGross, pnlNet, rate, realized, realizedNet,
+  return { q, isKR, qty, buyQty, sellQty, oversold, avg, gap, price, taxRate, cost, evalAmt, tax, pnlGross, pnlNet, rate, realized, realizedNet,
            marketState: q?.marketState ?? null, currency: q?.currency || (isKR ? 'KRW' : 'USD') };
 }
 
@@ -274,6 +275,16 @@ function pct(v) {
 const cls = Pure.cls;
 const esc = Pure.esc;
 
+/* 평단까지 남은 거리 — 이미 넘었으면 거꾸로 '얼마 빠지면 본전인가' */
+const gapShort = (g) => (g == null ? '' : g > 0 ? `평단까지 <b>${pct(g)}</b>` : g < 0 ? `${Math.abs(g).toFixed(2)}% 빠지면 본전` : '딱 본전');
+function gapLine(c) {
+  if (c.gap == null) return '';
+  const now = `지금 <b>${money(c.price, c.currency)}</b>`, avg = `평단 <b>${money(c.avg, c.currency)}</b>`;
+  if (c.gap <= 0) return `${now} — ${avg} 위에 있어요. ${c.gap < 0 ? `<b>${Math.abs(c.gap).toFixed(2)}%</b> 빠지면 본전이에요.` : ''}`;
+  return `${now} → ${avg}까지 <b class="gap-n">${pct(c.gap)}</b> 올라야 해요.`
+    + (c.taxRate ? ` <span class="gap-tax">거래세까지 치면 ${pct(Pure.toEven(c.price, c.avg, c.taxRate))}</span>` : '');
+}
+
 /* ── 렌더 ── */
 function render() {
   renderAccounts();
@@ -282,6 +293,7 @@ function render() {
    * 5초 폴링이 refreshQuotes → render 를 계속 부르기 때문에, 이 가드가 없으면
    * 평단을 5초 넘게 타이핑할 때 innerHTML 교체로 커서가 날아간다(기존 버그).
    * 계좌가 붙어 행 수가 늘면 증상이 더 나빠지므로 여기서 같이 막는다. */
+  AvgDown.refresh();
   if ($('#holdingsBody').contains(document.activeElement)) return;
   renderHoldings();
 }
@@ -405,13 +417,14 @@ function renderHoldings() {
         <span class="h-cell hide-sm">${c.qty ? fmtKR.format(c.qty) : '—'}<span class="sub${c.oversold ? ' warn' : ''}">${
           c.oversold ? `매도 ${fmtKR.format(c.sellQty)} > 매수 ${fmtKR.format(c.buyQty)}` : `매수 ${fmtKR.format(c.buyQty)}`
         }</span></span>
-        <span class="h-cell hide-sm">${c.avg ? moneyShort(c.avg, c.currency) : '—'}</span>
+        <span class="h-cell hide-sm">${c.avg ? moneyShort(c.avg, c.currency) : '—'}<span class="sub gap">${gapShort(c.gap)}</span></span>
         <span class="h-cell">${moneyShort(c.evalAmt, c.currency)}</span>
         <span class="h-cell hide-sm">${moneyShort(c.cost, c.currency)}</span>
-        <span class="h-cell h-pnl ${cls(c.pnlNet)}">${signMoney(c.pnlNet, c.currency)}<span class="sub ${cls(c.rate)}">${pct(c.rate)}</span></span>
+        <span class="h-cell h-pnl ${cls(c.pnlNet)}">${signMoney(c.pnlNet, c.currency)}<span class="sub ${cls(c.rate)}">${pct(c.rate)}</span><span class="sub gap only-sm">${gapShort(c.gap)}</span></span>
         <span class="h-open">▶</span>
       </div>
       <div class="h-detail">
+        ${c.gap != null ? `<div class="gap-line"><span>${gapLine(c)}</span><button class="tab" data-avg-calc>물타기 계산</button></div>` : ''}
         <div>
           <div class="hd-title">분할매수 차수 (평단 · 수량)</div>
           ${h.lots.map((l, i) => `

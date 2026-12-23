@@ -287,6 +287,8 @@ $('#assetTabs').addEventListener('click', (e) => {
   document.querySelectorAll('#assetTabs .vt').forEach((x) => x.classList.toggle('active', x === b));
   $('#holdingsPanel').hidden = assetTab !== 'holdings';
   $('#gridPanel').hidden = assetTab !== 'grid';
+  $('#avgPanel').hidden = assetTab !== 'avg';
+  AvgDown.refresh();
   if (assetTab === 'grid') refreshGridQuotes();
 });
 

@@ -281,6 +281,18 @@
     : Math.round(v / 1e4) >= 1e4 ? `${Math.round(v / 1e8).toLocaleString('ko-KR')}억원` : `${Math.round(v / 1e4).toLocaleString('ko-KR')}만원`);
   const usd = (v) => (v >= 999.95e6 ? `$${(v / 1e9).toFixed(1)}B` : v >= 999950 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v).toLocaleString('en-US')}`);
 
+  /* ── 평단 (내 자산) ── */
+  // 지금 가격이 평단에 닿으려면 몇 % 움직여야 하나. +면 올라야 하고, −면 그만큼 여유가 있다
+  const toAvg = (price, avg) => (price > 0 && avg > 0 ? (avg / price - 1) * 100 : null);
+  // 거래세까지 내고 본전이 되려면. 세금은 판 금액에서 떼므로 평단보다 조금 더 올라야 한다
+  const toEven = (price, avg, tax) => (price > 0 && avg > 0 && tax < 1 ? (avg / (price * (1 - tax)) - 1) * 100 : null);
+  // 추가 매수 뒤의 평단. qty 는 '지금 들고 있는' 수량이다 — 이미 판 주식은 평단에 끼지 않는다(이동평균법)
+  function averageDown(avg, qty, addPrice, addQty) {
+    if (![avg, qty, addPrice, addQty].every((x) => Number.isFinite(x) && x > 0)) return null;
+    const q = qty + addQty, cost = avg * qty + addPrice * addQty, next = cost / q;
+    return { avg: next, qty: q, cost, add: addPrice * addQty, change: (next / avg - 1) * 100 };
+  }
+
   /* ── 세대 가드 ──
    * 탭·기간을 빠르게 바꾸면 느린 옛 응답이 나중에 도착해 새 화면을 덮는다.
    * (탭은 ETH 인데 BTC 캔들이 그려지는 식 — 실제로 idx·ram 에서 났던 버그다.)
@@ -299,5 +311,6 @@
     esc, cls, pct, money, fmtKR, fmtUS,
     initialCellState, isUsableGrid, repairGrid,
     streak, sessionStats, sessionNarrative, flowNarrative, fEok,
-    sweep, sideShare, monthSummary, withLive, won, usd };
+    sweep, sideShare, monthSummary, withLive, won, usd,
+    toAvg, toEven, averageDown };
 }));
