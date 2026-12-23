@@ -138,7 +138,7 @@ function renderList(rows, missing = []) {
 /* ── 선택 종목 상세 차트 ── */
 function renderDetail(row) {
   $('#detailPanel').hidden = false;
-  $('#detailTitle').textContent = `${row.name} — 전고점 대비`;
+  $('#detailTitle').innerHTML = `${Pure.stockLink(`KR:${row.code}`, row.name)} — 전고점 대비`;
   $('#detailNote').textContent = `${fmtDate(row.firstDate)} 이후 ${row.tradingDays.toLocaleString('ko-KR')}거래일`;
 
   const labels = row.points.map((p) => `${p.d.slice(2, 4)}.${p.d.slice(4, 6)}`);

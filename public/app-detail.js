@@ -14,13 +14,42 @@ function clearSelection() {
   if (state.newsTab === 'stock') switchNewsTab('main');
 }
 
-async function selectStock(id, { scroll = true } = {}) {
+/* 고른 순간의 값이 아니라 지금 값 — 5초 시세가 올 때마다 refreshQuotes 도 부른다.
+ * 전에는 고를 때 한 번만 써서, 표는 움직이는데 화면에서 가장 큰 숫자만 멈춰 있었다. */
+let paintedPrice = null;
+function paintDetailPrice() {
+  const q = state.quotes.get(state.selectedId);
+  const html = q && q.price != null
+    ? `<span>${fmtPrice(q)}</span><span class="dp-change ${moveClass(q.change)}">${fmtChange(q)} (${fmtPct(q.changePct)})</span>`
+    : '';
+  if (html === paintedPrice) return;
+  paintedPrice = html;
+  $('#detailPrice').innerHTML = html;
+}
+
+/* 링크로 온 종목은 관심종목에 없을 수 있다 — 이름은 시세가 와야 알고, 담는 버튼도 그때만 보인다 */
+function paintDetailName() {
+  const id = state.selectedId, w = state.watchlist.find((x) => x.id === id);
+  const name = state.quotes.get(id)?.name || w?.name || id;
+  if (!id) return;
+  $('#detailName').textContent = name;
+  $('#stockNewsTab').textContent = `${name} 뉴스`;
+  $('#detailAdd').hidden = !!w;
+}
+$('#detailAdd').addEventListener('click', () => {
+  const id = state.selectedId;
+  if (!id || state.watchlist.some((w) => w.id === id)) return;
+  state.watchlist.push({ id, name: $('#detailName').textContent });
+  saveWatchlist(); renderQuotes(); refreshQuotes();
+});
+
+async function selectStock(id, { scroll = true, news = true } = {}) {
   state.selectedId = id;
+  try { localStorage.setItem('selected-v1', id); } catch { /* 못 적으면 다음에 첫 종목으로 열릴 뿐이다 */ }
+  // 링크로 열린 뒤 다른 종목을 골랐으면 주소도 놓아준다 — 안 그러면 새로고침마다 옛 종목으로 돌아간다
+  if (location.search && new URLSearchParams(location.search).get('id') !== id) history.replaceState(null, '', location.pathname);
   renderQuotes();
   if (state.view === 'card') renderCards();   // 카드 뷰의 선택 테두리 — 표만 다시 그려서 다음 폴링까지 옛 카드에 남아 있었다
-  const w = state.watchlist.find((x) => x.id === id);
-  const q = state.quotes.get(id);
-  const name = (q && q.name) || (w && w.name) || id;
 
   $('#detailPanel').hidden = false;
   // 1열 스택 모드에선 상세 패널이 화면 밖일 수 있다 — 직접 선택했을 때만 스크롤
@@ -28,15 +57,11 @@ async function selectStock(id, { scroll = true } = {}) {
   if (scroll && window.innerWidth > 0 && window.innerWidth <= 980) {
     $('#detailPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  $('#detailName').textContent = name;
-  $('#detailPrice').innerHTML = q
-    ? `<span>${fmtPrice(q)}</span><span class="dp-change ${moveClass(q.change)}">${fmtChange(q)} (${fmtPct(q.changePct)})</span>`
-    : '';
+  paintDetailName(); paintDetailPrice();
 
-  const tab = $('#stockNewsTab');
-  tab.disabled = false;
-  tab.textContent = `${name} 뉴스`;
-  switchNewsTab('stock');
+  $('#stockNewsTab').disabled = false;
+  // 랭킹을 훑으며 종목을 눌러 보는 중이면 랭킹을 그대로 둔다
+  if (news && !RANKING_TABS[state.newsTab]) switchNewsTab('stock');
 
   // 미국 종목은 국내 전용 지표(수급·공매도 등)가 없어 탭을 잠근다. 호가는 미국도 되므로 예외.
   const isKR = id.startsWith('KR:');
@@ -185,35 +210,45 @@ function isKRMarketOpen() {
   const day = kst.getDay();
   if (day === 0 || day === 6) return false;
   const min = kst.getHours() * 60 + kst.getMinutes();
-  return min >= 540 && min <= 930;
+  return min >= 540 && min < 930;
+}
+function kstBeforeOpen() {      // 평일 아침 9시 전인가
+  const kst = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Seoul' }));
+  return kst.getDay() % 6 !== 0 && kst.getHours() < 9;
 }
 
 async function renderOrderbookTab(id, wrap, hint) {
   const seq = ++obSeq;
   stopOrderbookPolling();
 
+  // 휴장일도 시각만 보면 장중이다 — 시세가 '닫힘'이라고 하면 그 말을 따른다
+  const isKR = id.startsWith('KR:'), isOpen = () => isKR && isKRMarketOpen() && state.quotes.get(id)?.marketState !== 'CLOSED';
+
+  /* 성공하면 0, 실패하면 다음까지 쉴 시간(ms) — Pure.makePoller 의 약속 */
   const draw = async () => {
     // 그새 다른 탭/종목으로 옮겨갔으면 중단.
     // 단, 내 세대가 아니면 남의 타이머는 건드리지 않는다 — 그게 좀비가 현재 폴링을 죽이던 경로다.
-    if (seq !== obSeq) return;
-    if (state.selectedId !== id || state.detailTab !== 'orderbook') { stopOrderbookPolling(); return; }
+    if (seq !== obSeq) return 0;
+    if (state.selectedId !== id || state.detailTab !== 'orderbook') { stopOrderbookPolling(); return 0; }
     let d;
     try {
       d = await api(`/api/orderbook/${encodeURIComponent(id)}`);
     } catch (e) {
-      stopOrderbookPolling();
-      wrap.innerHTML = '<div class="inv-empty">호가를 불러오지 못했어요 <button class="retry-btn">다시 시도</button></div>';
-      return;
+      if (seq !== obSeq || state.detailTab !== 'orderbook') return 0;
+      // 잠깐 끊긴 거라면 마지막 호가를 흐리게 두고 다시 묻는다 — 지우면 방금 보던 것까지 잃는다
+      const last = wrap.querySelector('.ob');
+      if (last) { last.classList.add('stale'); hint.textContent = '호가가 끊겼어요 — 아래는 마지막으로 받은 값 · 다시 연결하는 중'; }
+      else wrap.innerHTML = '<div class="inv-empty">호가를 불러오지 못했어요 <button class="retry-btn">다시 시도</button></div>';
+      return 5000;
     }
-    if (state.selectedId !== id || state.detailTab !== 'orderbook') return;
+    if (seq !== obSeq || state.selectedId !== id || state.detailTab !== 'orderbook') return 0;
     if (d.unavailable) {
       wrap.innerHTML = `<div class="inv-empty">${Pure.esc(d.reason || '토스증권 API 키가 필요해요')}</div>`;
-      stopOrderbookPolling();
-      return;
+      return 60000;      // 키·IP 문제는 2초 만에 풀리지 않는다
     }
     if (!d.asks?.length && !d.bids?.length) {
       wrap.innerHTML = '<div class="inv-empty">호가 정보가 없어요 (장 시작 전이거나 거래정지)</div>';
-      return;
+      return 0;
     }
 
     const isUSD = d.currency === 'USD';
@@ -249,17 +284,15 @@ async function renderOrderbookTab(id, wrap, hint) {
       </div>`;
 
     const t = d.timestamp ? new Date(d.timestamp).toLocaleTimeString('en-GB', { hour12: false }) : '';
-    hint.textContent = `총잔량 비율은 10단계 합계 기준 · ${t} 기준${isKRMarketOpen() ? ' · 2초마다 갱신' : ' · 장 마감 (갱신 중지)'}`;
+    hint.textContent = `총잔량 비율은 10단계 합계 기준 · ${t} 기준${!isKR ? ' · 자동 갱신 없음' : isOpen() ? ' · 2초마다 갱신' : kstBeforeOpen() ? ' · 장 시작 전 (09:00부터 갱신)' : ' · 장 마감 (갱신 중지)'}`;
+    return 0;
   };
 
   await draw();
   // 자는 사이에 다른 종목으로 넘어갔으면 타이머를 아예 걸지 않는다 (좀비 생성 차단)
-  if (seq !== obSeq) return;
-  // 장중에만 폴링. 장외에는 안 움직이는 숫자를 긁을 이유가 없다.
-  if (isKRMarketOpen() && id.startsWith('KR:')) {
-    stopOrderbookPolling();          // 덮어쓰기 전에 반드시 회수한다
-    obTimer = setInterval(draw, 2000);
-  }
+  if (seq !== obSeq || !isKR) return;
+  stopOrderbookPolling();          // 덮어쓰기 전에 반드시 회수한다
+  obTimer = setInterval(Pure.makePoller({ isOpen, hidden: () => document.hidden, draw }), 2000);
 }
 
 function obRow(x, side, maxVol, fmtP) {

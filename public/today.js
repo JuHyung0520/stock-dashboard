@@ -102,7 +102,7 @@ function renderRank() {
     const rows = [...q].sort((a, b) => (b.changePct ?? -1e9) - (a.changePct ?? -1e9));
     body.innerHTML = `<table class="rank-table">${rows.map((x, i) => `<tr>
         <td class="rk">${i + 1}</td>
-        <td class="nm">${esc(x.name)}<small>${esc(x.id)}</small></td>
+        <td class="nm">${Pure.stockLink(x.id, x.name)}<small>${esc(x.id)}</small></td>
         <td class="num">${x.price == null ? '—' : priceOf(x)}</td>
         <td class="pct ${cls(x.changePct)}">${pct(x.changePct)}</td>
       </tr>`).join('')}</table>`;
@@ -116,7 +116,7 @@ function renderRank() {
   }
   body.innerHTML = `<table class="rank-table">${r.rows.slice(0, 10).map((x) => `<tr data-tip="오늘 거래대금|${x.amount == null ? '—' : `${fmtKrw(x.amount)}원`};오늘 거래량|${x.volume == null ? '—' : `${f0.format(x.volume)}주`}">
       <td class="rk">${x.rank}</td>
-      <td class="nm">${esc(x.name)}<small>${esc(x.symbol)}</small></td>
+      <td class="nm">${Pure.stockLink(`KR:${x.symbol}`, x.name)}<small>${esc(x.symbol)}</small></td>
       <td class="num">${x.price == null ? '—' : fmtKR.format(x.price)}${state.rank === 'amount' ? `<small> · ${fmtKrw(x.amount)}</small>` : ''}</td>
       <td class="pct ${cls(x.changePct)}">${pct(x.changePct)}</td>
     </tr>`).join('')}</table>`;
@@ -167,6 +167,6 @@ addEventListener('themechange', renderChart);
 
 load(); loadWatch();
 // 장중엔 1분마다(1분봉이 1개씩 늘어난다), 그 밖엔 5분마다
-setInterval(() => { if (document.hidden) return; const ix = idxOf(); if (!ix || ix.marketState === 'OPEN') load(); }, 60000);
+setInterval(() => { if (document.hidden) return; const ix = idxOf(); if (!ix || ix.marketState === 'OPEN') { load(); loadWatch(); } }, 60000);
 setInterval(() => { if (!document.hidden) { load(); loadWatch(); } }, 300000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); loadWatch(); } });

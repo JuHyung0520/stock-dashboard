@@ -398,7 +398,7 @@ async function renderScan() {
         </tr></thead>
         <tbody>${stocks.map((s) => `
           <tr>
-            <td class="al">${esc(nameBy[s.code] || s.code)}</td>
+            <td class="al">${Pure.stockLink(`KR:${s.code}`, nameBy[s.code] || s.code)}</td>
             <td class="ar num">${s.close != null ? nf.format(s.close) : '—'}</td>
             <td class="ar num ${dirClass(s.changePct)}">${pct(s.changePct)}</td>
             <td class="ar num ${dirClass(s.foreign?.intensity)}">${pct(s.foreign?.intensity)}${bar(s.foreign?.intensity)}</td>

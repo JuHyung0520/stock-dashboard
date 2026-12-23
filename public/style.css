@@ -796,3 +796,10 @@ body.stale .sum-hero { opacity: 0.55; transition: opacity var(--t-fast); }
 /* 등장 애니메이션은 페이지 로드용이다. hidden 을 토글하는 패널은 display 가 none↔block 을 오갈 때마다
  * 애니메이션이 처음부터 다시 돌아 매번 떠오르며 등장했다 → 토글 패널은 제외 */
 #detailPanel, #holdingsPanel, #gridPanel, #avgPanel { animation: none; }
+
+/* 다른 화면의 종목 이름 → 대시보드에서 열기. 평소엔 글자처럼, 올리면 링크처럼 */
+.stock-link { color: inherit; text-decoration: none; }
+.stock-link:hover, .stock-link:focus-visible { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+/* 끊긴 호가 — 지우지 않고 '지금 값이 아님'만 보여준다 */
+.ob.stale { opacity: .45; }
+#detailAdd { margin-left: auto; }

@@ -23,10 +23,18 @@ if (state.view === 'card') {
 
 /* 상세 패널이 비어 있으면 우측이 휑해 보인다 — 첫 종목을 자동으로 열어둔다 */
 async function autoSelectFirst() {
-  if (state.selectedId || !state.watchlist.length) return;
+  if (state.selectedId) return;
+  // 다른 화면의 종목 링크로 왔으면 그 종목 — 주소는 누구나 적을 수 있으니 형식이 맞을 때만
+  const asked = new URLSearchParams(location.search).get('id');
+  if (Pure.isStockId(asked)) { selectStock(asked); refreshQuotes(); return; }
+  if (!state.watchlist.length) return;
   // 시세가 들어온 뒤에 열어야 가격까지 채워진다
   for (let i = 0; i < 20 && !state.quotes.size; i++) await new Promise((r) => setTimeout(r, 150));
-  if (!state.selectedId && state.watchlist.length) selectStock(state.watchlist[0].id, { scroll: false });
+  if (state.selectedId || !state.watchlist.length) return;
+  // 마지막에 보던 종목. 그새 관심종목에서 지웠으면 첫 종목으로
+  const last = localStorage.getItem('selected-v1');
+  const pick = state.watchlist.find((w) => w.id === last) || state.watchlist[0];
+  selectStock(pick.id, { scroll: false, news: false });
 }
 
 startPolling(refreshIndices, REFRESH.indices);

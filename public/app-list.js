@@ -21,6 +21,7 @@ function removeStock(id) {
   saveWatchlist();
   renderQuotes();
   if (state.view === 'card') renderCards();
+  if (!state.selectedId && state.watchlist.length) selectStock(state.watchlist[Math.min(index, state.watchlist.length - 1)].id, { scroll: false, news: false });   // 상세 칸이 비지 않게 옆 종목으로
   showUndoToast(lastRemoved.item.name);
 }
 

@@ -24,6 +24,27 @@
   const isKrCode = (v) => KR_CODE.test(String(v ?? ''));
   const isPeakCode = (v) => PEAK_CODE.test(String(v ?? ''));
 
+  /* 'KR:000660' · 'US:AAPL.O' — 주소(?id=)로도 들어오는 값이라 형식이 맞을 때만 쓴다 */
+  const isStockId = (v) => /^(KR:\d[0-9A-Z]{5}|US:[A-Za-z0-9.]{1,12})$/.test(String(v ?? ''));
+  /* 다른 화면의 종목 이름 → 대시보드에서 바로 열기. 지수처럼 종목이 아니면 글자만 */
+  const stockLink = (id, name) => (isStockId(id)
+    ? `<a class="stock-link" href="/?id=${encodeURIComponent(id)}" title="대시보드에서 보기">${esc(name)}</a>` : esc(name));
+
+  /* ── 호가 폴링의 판단 ── 화면·타이머와 떼어 두어, 시계를 돌려 가며 확인할 수 있다.
+   * 타이머는 늘 돌고 '지금 물어볼까'만 매번 정한다. 전에는 여는 순간 한 번만 판단해서
+   * 08:50 에 열면 장이 시작돼도 안 켜졌고, 15:30 이 지나도 계속 물었고, 한 번 끊기면 되살아나지 않았다.
+   * draw 는 성공하면 0, 실패하면 다음까지 쉴 시간(ms)을 돌려준다. */
+  function makePoller({ isOpen, hidden, draw, now = Date.now }) {
+    let wasOpen = isOpen(), busy = false, nextAt = 0;
+    return async function tick() {
+      if (busy || hidden() || now() < nextAt) return;
+      const open = isOpen();
+      if (!open && !wasOpen) return;            // 닫힌 장은 묻지 않는다 — 막 닫혔을 때 한 번만 더(마감 호가)
+      busy = true;
+      try { const wait = await draw(); if (wait) nextAt = now() + wait; else wasOpen = open; } finally { busy = false; }
+    };
+  }
+
   /* ── 프로필 값을 현재가 시점으로 맞추기 ──
    * 프로필은 10분 캐시라 그 안의 price 는 시세(5초)보다 낡다. 시총·PER·PBR 을 그대로 쓰면
    * 한 카드 안에서 현재가만 최신이고 나머지는 10분 전 가격 기준이 된다.
@@ -347,7 +368,7 @@
     };
   }
 
-  return { KR_CODE, PEAK_CODE, isKrCode, isPeakCode, liveFacts, brief, healthSummary, makeGuard,
+  return { KR_CODE, PEAK_CODE, isKrCode, isPeakCode, isStockId, stockLink, makePoller, liveFacts, brief, healthSummary, makeGuard,
     esc, cls, pct, money, fmtKR, fmtUS,
     initialCellState, isUsableGrid, repairGrid,
     streak, sessionStats, sessionNarrative, flowNarrative, fEok,

@@ -138,12 +138,15 @@ async function refreshIndices() {
 async function refreshQuotes() {
   // 조기 return 이 okBy.quotes 를 안 건드려서, 한 번 실패한 뒤 목록을 비우면 상태점이 영영 빨간불이었다.
   // 가져올 것이 없다는 건 실패가 아니다.
-  if (!state.watchlist.length) { renderQuotes(); markUpdated(true, 'quotes'); return; }
-  const ids = state.watchlist.map((w) => w.id).join(',');
+  const want = new Set(state.watchlist.map((w) => w.id));
+  if (state.selectedId) want.add(state.selectedId);      // 링크로 연 종목은 관심종목에 없어도 시세가 필요하다
+  if (!want.size) { renderQuotes(); markUpdated(true, 'quotes'); return; }
+  const ids = [...want].join(',');
   try {
     const data = await api(`/api/quotes?ids=${encodeURIComponent(ids)}`);
     for (const q of data.quotes) state.quotes.set(q.id, q);
     renderQuotes();
+    if (state.selectedId) { paintDetailPrice(); paintDetailName(); }
     if (state.view === 'card') {
       renderCards();
       // 10분 TTL 은 여기서만 발동한다 — 만료된 프로필이 없으면 즉시 false
