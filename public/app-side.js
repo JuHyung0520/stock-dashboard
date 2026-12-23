@@ -114,6 +114,7 @@ async function refreshGap() {
         <span class="gap-krw num">${fmtKR.format(r.krw)}<span class="gap-sub">원 환산</span></span>
         <span class="gap-sub">국내(${escapeHtml(b ? b.label : '?')}) ${b ? fmtKR.format(Math.round(b.price)) : '—'}</span>
         <span class="gap-badge prem" title="환산가가 국내 시세보다 ${g >= 0 ? '높음(프리미엄)' : '낮음(디스카운트)'}">${fmtPct(g)}</span>
+        ${b?.stockPct != null && d.tetherPct != null ? `<span class="gap-meta">주식 ${fmtPct(b.stockPct)} · 테더 웃돈 ${fmtPct(d.tetherPct)}</span>` : ''}
         <span class="gap-meta">미결제 ${fmtUsdM(r.openInterestUsd)} · 24h거래 ${fmtUsdM(r.volUsd)}`
         + (fa != null ? ` · 펀딩 연 <span class="${moveClass(fa)}">${fa > 0 ? '+' : '−'}${Math.abs(fa).toFixed(0)}%</span>` : '')
         + `</span>
@@ -122,7 +123,7 @@ async function refreshGap() {
 
     const age = d.asOf ? Math.round((Date.now() - d.asOf) / 1000) : null;
     body.innerHTML = picker + rows
-      + `<div class="gap-foot">USDT ${fmtKR.format(d.usdtKrw)}원 기준 환산 · 해외 선물이라 국내 시세와 다를 수 있음 · 참고용`
+      + `<div class="gap-foot">USDT ${fmtKR.format(d.usdtKrw)}원 기준 환산${d.usdKrw ? ` (원/달러 ${fmtUS.format(d.usdKrw)}원, 마지막 고시)` : ''} · 해외 선물이라 국내 시세와 다를 수 있음 · 참고용`
       + (age != null ? ` · ${age}초 전` : '') + `</div>`;
 
     const bx = $('#gapBasis');

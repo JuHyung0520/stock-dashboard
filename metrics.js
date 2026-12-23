@@ -170,8 +170,14 @@ function volumeRatio(volumes, { window = 20, sessionProgress = null } = {}) {
   return sessionProgress && sessionProgress > 0 ? raw / sessionProgress : raw;
 }
 
-/* 국내 정규장(09:00~15:30) 경과 비율. 장외면 null. */
-function sessionProgress(now = new Date()) {
+/* 한국 날짜 'YYYY-MM-DD' */
+const kstDate = (now = new Date()) => now.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+
+/* 국내 정규장(09:00~15:30) 경과 비율. 장외면 null.
+ * newest = 맨 앞 일봉의 날짜. 오늘 것이 아니면 이미 하루가 다 찬 거래량이라 보정하지 않는다 —
+ * 전에는 시각만 봐서 휴장일 아침 9시 10분에 어제 거래량이 39배로 부풀었다. */
+function sessionProgress(now = new Date(), newest = null) {
+  if (newest && newest !== kstDate(now)) return null;
   const kst = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Seoul' }));
   const min = kst.getHours() * 60 + kst.getMinutes();
   const open = 9 * 60, close = 15 * 60 + 30;
@@ -246,7 +252,7 @@ module.exports = {
   num, mean, stdev, median,
   baseline, zScore, robustZ, rank, zLabel, streak,
   flowIntensity, diff, tradingEdge,
-  movingAverage, disparity, volumeRatio, sessionProgress,
+  movingAverage, disparity, volumeRatio, sessionProgress, kstDate,
   relativeStrength, netAmount, netVolume, changePct,
   returns, correlation, beta,
 };

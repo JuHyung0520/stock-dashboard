@@ -60,13 +60,14 @@ async function refresh() {
     return;
   }
   try {
-    const { rows } = await api(`/api/etf?codes=${list.map((e) => e.code).join(',')}`);
+    const { rows, nxtOpen: nxt } = await api(`/api/etf?codes=${list.map((e) => e.code).join(',')}`);
     if (!etfGuard.current(__g)) return;   // 그새 다른 대상으로 갔다
 
     /* 서버가 준 거래소 기준 장 상태를 세션 타임라인의 진실로 삼는다.
      * 한 종목이라도 OPEN 이면 장중, 전부 CLOSED 면 휴장, 아무도 안 주면 모름. */
     const states = rows.map((r) => r.marketState).filter(Boolean);
     krOpen = states.length ? states.includes('OPEN') : null;
+    nxtOpen = nxt ?? null;
     renderSessions();
 
     // 괴리 절대값 큰 순 — 벌어진 놈이 위로
@@ -182,6 +183,7 @@ function kstNowHours() {
  * 거래소 기준을 아는 건 서버뿐이라, /api/etf 가 함께 내려주는 marketState 를 진실로 삼는다.
  * null 은 '모름'이며, 모를 때는 시간대 추정으로 물러난다(거짓 단정보다 낫다). */
 let krOpen = null;   // true=장중, false=휴장, null=모름
+let nxtOpen = null;  // NXT 는 정규장이 닫힌 뒤에도 열린다 — krOpen 으로 판단하면 늘 닫힘이 된다
 
 function renderSessions() {
   const bar = $('#sessBar');
@@ -194,12 +196,7 @@ function renderSessions() {
   for (const s of SESSIONS()) {
     let live = false;
     for (const [a, b] of s.ranges) {
-      const inWindow = !weekend && nowH >= a && nowH < b;
-      /* KR·NXT 는 한국 거래소 상태를 그대로 따른다.
-       * 미국 세션은 우리가 상태를 모르므로 시간대 추정을 유지하되,
-       * 한국이 휴장인 날에도 미국은 열릴 수 있으니 krOpen 을 적용하지 않는다. */
-      const korean = s.key === 'kr' || s.key === 'nxt';
-      const on = korean && krOpen === false ? false : inWindow;
+      const on = Pure.sessionOn(s.key, nowH >= a && nowH < b, { krOpen, nxtOpen });
       if (on) live = true;
       segs.push(`<div class="sess-seg ${s.cls}${on ? ' live' : ''}"
         style="left:${(a / 24 * 100).toFixed(2)}%;width:${((b - a) / 24 * 100).toFixed(2)}%">${
@@ -216,7 +213,7 @@ function renderSessions() {
 
   // 왜 꺼져 있는지 말해준다 — 주말인지, 휴장일인지, 그냥 장 시간이 아닌지
   let note = '';
-  if (weekend) note = ' <span>· 주말 휴장</span>';
+  if (weekend) note = ' <span>· 국내는 주말 휴장</span>';
   else if (krOpen === false && nowH >= 9 && nowH < 15.5) note = ' <span>· 오늘은 휴장일</span>';
   $('#sessLegend').innerHTML = legend.join('') + note;
 }

@@ -90,8 +90,8 @@ function fmtChange(q) {
 }
 function fmtPct(pct) {
   if (pct == null || isNaN(pct)) return '—';
-  const sign = pct > 0 ? '+' : pct < 0 ? '−' : '';
-  return `${sign}${Math.abs(pct).toFixed(2)}%`;
+  const v = Math.abs(pct).toFixed(2), sign = v === '0.00' ? '' : pct > 0 ? '+' : '−';      // 반올림해서 0 이면 '−0.00%' 라 하지 않는다
+  return `${sign}${v}%`;
 }
 function moveClass(v) { return v > 0 ? 'up' : v < 0 ? 'down' : 'flat'; }
 function fmtVolume(v) {

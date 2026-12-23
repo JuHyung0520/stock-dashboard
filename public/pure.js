@@ -30,6 +30,15 @@
   const stockLink = (id, name) => (isStockId(id)
     ? `<a class="stock-link" href="/?id=${encodeURIComponent(id)}" title="대시보드에서 보기">${esc(name)}</a>` : esc(name));
 
+  /* ── 지금 그 장이 열려 있나 ── inWindow = 시간대 안인가. 주말은 그 거래소의 요일로 본다 —
+   * 한국 토요일 새벽은 뉴욕 금요일 오후라 미국장이 열려 있다. 휴장일은 서버가 준 상태(false)를 따르고, 모르면(null) 시간대로 추정한다. */
+  function sessionOn(key, inWindow, { now = new Date(), krOpen = null, nxtOpen = null } = {}) {
+    const weekend = (tz) => ['Sat', 'Sun'].includes(new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(now));
+    if (!inWindow) return false;
+    if (key === 'us') return !weekend('America/New_York');
+    return !weekend('Asia/Seoul') && (key === 'nxt' ? nxtOpen : krOpen) !== false;
+  }
+
   /* ── 호가 폴링의 판단 ── 화면·타이머와 떼어 두어, 시계를 돌려 가며 확인할 수 있다.
    * 타이머는 늘 돌고 '지금 물어볼까'만 매번 정한다. 전에는 여는 순간 한 번만 판단해서
    * 08:50 에 열면 장이 시작돼도 안 켜졌고, 15:30 이 지나도 계속 물었고, 한 번 끊기면 되살아나지 않았다.
@@ -368,7 +377,7 @@
     };
   }
 
-  return { KR_CODE, PEAK_CODE, isKrCode, isPeakCode, isStockId, stockLink, makePoller, liveFacts, brief, healthSummary, makeGuard,
+  return { KR_CODE, PEAK_CODE, isKrCode, isPeakCode, isStockId, stockLink, sessionOn, makePoller, liveFacts, brief, healthSummary, makeGuard,
     esc, cls, pct, money, fmtKR, fmtUS,
     initialCellState, isUsableGrid, repairGrid,
     streak, sessionStats, sessionNarrative, flowNarrative, fEok,

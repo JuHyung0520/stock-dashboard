@@ -145,10 +145,12 @@ module.exports = [
         const [quotes, dailies] = await Promise.all([
           krQuotes([...new Set(allParts)]).catch(() => []),
           Promise.all(allParts.map((c) =>
-            dailyCached(c, from).catch(() => null))),
+            // 자료가 없는 종목(없는 우선주)과 잠깐 못 받은 것은 다르다 — 못 받은 걸 빼고 계산하면 시총이 조용히 작아진다
+            dailyCached(c, from).catch((e) => { if (/행 없음/.test(e.message)) return null; throw e; }))),
         ]);
         const dailyBy = Object.fromEntries(allParts.map((c, i) => [c, dailies[i]]));
         const quoteBy = Object.fromEntries(quotes.map((q) => [q.code, q]));
+        if (!codes.every((c) => dailyBy[c])) return { unavailable: true, reason: '이 기간의 일별 시세가 없는 종목입니다' };
 
         // 실제로 쓸 수 있는 구성 종목만 남긴다 (우선주 없는 종목 대비)
         const entities = codes.map((code) => {
@@ -159,7 +161,7 @@ module.exports = [
         });
 
         // 두 종목의 거래일이 완전히 같지는 않을 수 있다 → 기준 종목 날짜에 맞춰 정렬
-        const mapOf = (c) => new Map(patchToday(dailyBy[c], quoteBy[c]?.price).map((r) => [r.date, r]));
+        const mapOf = (c) => new Map(patchToday(dailyBy[c], quoteBy[c]?.price, quoteBy[c]?.marketState).map((r) => [r.date, r]));
         const maps = Object.fromEntries(allParts.filter((c) => dailyBy[c]).map((c) => [c, mapOf(c)]));
 
         const dates = [...maps[codes[0]].keys()];
@@ -250,7 +252,7 @@ module.exports = [
           const hist = dailies[i];
           if (!hist?.length) return null;
           const live = liveBy[sym] || {};
-          const rowsPatched = patchToday(hist, live.price);
+          const rowsPatched = patchToday(hist, live.price, live.marketState);
           const current = live.price ?? rowsPatched[rowsPatched.length - 1].close;
 
           // 전고점은 장중 고가 기준 (통상적 의미). 종가 기준도 같이 내서 해석 여지를 남긴다.
@@ -290,8 +292,7 @@ module.exports = [
     /* ── 하닉 ADR (/adr) ─────────────────────────
      * SK하이닉스는 미국에 ADR(SKHY.O)로도 거래된다.
      * ⚠️ ADR 비율을 틀리면 괴리율이 통째로 무의미해진다.
-     *    실측 검증: 네이버가 주는 ADR 시가총액 ÷ ADR 주가 = 총 ADR 수 = 7,288,655,000
-     *    ÷ 발행주식수 730,492,365 = 9.978 → 1주 = 10 ADR.
+     *    네이버가 주는 ADR 시가총액 ÷ ADR 주가 = 총 ADR 수 ÷ 발행주식수 → 가장 가까운 정수(지금 10).
      *    같은 계산을 매 요청마다 다시 해서 화면에 노출한다 (하드코딩하지 않는다).
      * 지금 ADR은 한국 대비 약 +28% 프리미엄에 거래된다 — 그게 이 페이지의 주제다. */
   { path: '/api/adr',
@@ -312,14 +313,14 @@ module.exports = [
         ]);
         if (!adrQ || !krQ || !fx) return { unavailable: true, reason: 'ADR·한국시세·환율 중 일부를 가져오지 못했습니다' };
 
-        const SHARES = 730492365;
+        const SHARES = krQ.shares;      // 국내 시세의 시총 ÷ 현재가 — 따로 묻지 않아도 매번 최신이다
         const adrPx = num(adrQ.closePriceRaw ?? adrQ.closePrice);
         const mvUsd = num(adrQ.marketValueFullRaw);
         const usdkrw = num(fx.calcPrice);
         const krPx = krQ.price;
 
         // ADR 비율 역산 — 매번 계산해서 소스가 바뀌면 화면에서 바로 보이게
-        const derived = mvUsd && adrPx ? (mvUsd / adrPx) / SHARES : null;
+        const derived = mvUsd && adrPx && SHARES ? (mvUsd / adrPx) / SHARES : null;
         const ratio = derived ? Math.round(derived) : 10;      // 통상 정수배
         const ratioTrusted = derived != null && Math.abs(derived - ratio) / ratio < 0.03;
 
@@ -369,10 +370,12 @@ module.exports = [
           ratio: {
             value: ratio, derived,
             trusted: ratioTrusted,
-            basis: `네이버 ADR 시총 $${Math.round(mvUsd).toLocaleString('en-US')} ÷ ADR가 $${adrPx} ÷ 발행주식수 ${SHARES.toLocaleString('ko-KR')}주`,
+            basis: SHARES && mvUsd ? `네이버 ADR 시총 $${Math.round(mvUsd).toLocaleString('en-US')} ÷ ADR가 $${adrPx} ÷ 발행주식수 ${SHARES.toLocaleString('ko-KR')}주`
+              : '시총이나 발행주식수를 못 받아 역산하지 못했습니다 — 통상 비율 10을 썼습니다',
           },
           kr: {
             price: krPx, changePct: krQ.changePct, marketState: krQ.marketState,
+            marketCapKrw: SHARES && krPx ? SHARES * krPx : null,
             extPrice: krQ.extPrice, extPct: krQ.extPct,
             usd: usdkrw ? krPx / usdkrw : null,
           },

@@ -32,7 +32,8 @@ module.exports = [
        * 예전에 이 증상을 'NAV 캐시가 낡아서'로 오진하고 캐시를 2분→20초로 줄였는데,
        * 원인은 신선도가 아니라 **애초에 다른 값** 이었다. */
       const [quotes, navs] = await Promise.all([
-        cached(`kr:${codes.join(',')}`, 4000, () => krQuotes(codes)),
+        // 삼성전자는 NXT 가 열렸는지 보려고 같이 묻는다 — ETF 는 NXT 에서 거래되지 않는 것이 많다
+        cached(`etf:${codes.join(',')}`, 4000, () => krQuotes([...new Set([...codes, '005930'])])),
         Promise.all(codes.map((c) =>
           cached(`nav:${c}`, 20000, async () => {
             const d = await getJSON(`https://m.stock.naver.com/api/stock/${c}/integration`);
@@ -71,6 +72,7 @@ module.exports = [
           vsPrevNavPct: price && n.navPrevClose ? ((price - n.navPrevClose) / n.navPrevClose) * 100 : null,
         };
       });
-      return sendJSON(res, 200, { rows });
+      const ss = quotes.find((x) => x.code === '005930');
+      return sendJSON(res, 200, { rows, nxtOpen: ss ? ss.extPrice != null : null });
     } },
 ];

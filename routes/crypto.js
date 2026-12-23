@@ -3,12 +3,12 @@
  * 각 항목은 path(정확히 일치) 또는 match(정규식) 중 하나로 자기 주소를 밝힌다. */
 const path = require('node:path');
 const M = require('../metrics');
-const { cache, cached, num, sendJSON } = require('../lib/core');
+const { cache, cached, getJSON, num, sendJSON } = require('../lib/core');
 const D = require('../lib/data');
 const {
   krQuotes, krIndices, investorMarket, investorStock, usProfile, stockProfile, search,
   usQuotes, usIndicesAndFx, buildOverview, newsMain, newsForStock,
-  ymd, RANGES, rangeFrom, naverDaily, dailyCached, patchToday, downsample, hlXyz, adrHistory,
+  ymd, RANGES, rangeFrom, naverDaily, dailyCached, prevCloseOf, patchToday, downsample, hlXyz, adrHistory,
 } = D;
 
 module.exports = [
@@ -18,15 +18,23 @@ module.exports = [
   { path: '/api/gap',
     handle: async ({ req, res, url, p }) => {
       const data = await cached('gap', 5000, async () => {
-        const [hl, upbit, krRes] = await Promise.all([
+        const recent = ymd(new Date(Date.now() - 20 * 86400000));      // 긴 연휴에도 직전 거래일이 들어온다
+        const [hl, upbit, krRes, fx, ...days] = await Promise.all([
           hlXyz(),
           fetch('https://api.upbit.com/v1/ticker?markets=KRW-USDT', {
             signal: AbortSignal.timeout(8000),
           }).then((r) => r.json()),
           krQuotes(['005930', '000660']),
+          cached('fx:usdkrw', 60000, () => getJSON('https://m.stock.naver.com/front-api/marketIndex/productDetail?category=exchange&reutersCode=FX_USDKRW'))
+            .then((r) => num(r.result?.calcPrice)).catch(() => null),
+          ...['005930', '000660'].map((c) => dailyCached(c, recent).catch(() => null)),
         ]);
+        const dailyBy = { 'KR:005930': days[0], 'KR:000660': days[1] };
 
         const usdtKrw = upbit?.[0]?.trade_price;
+        /* 환산에 쓰는 테더 값에는 원/달러보다 비싼 '웃돈'이 섞여 있다. 나눠 보지 않으면
+         * 테더가 비싼 것을 주식이 비싼 것으로 읽는다(실측: +0.95% 중 0.87%p 가 테더). */
+        const tetherPct = usdtKrw && fx ? (usdtKrw / fx - 1) * 100 : null;
 
         const MAP = [
           { hl: 'xyz:SMSN', kr: 'KR:005930', name: '삼성전자' },
@@ -42,13 +50,14 @@ module.exports = [
           /* 비교 기준을 하나로 고정하지 않고 셋 다 계산해서 넘긴다.
            * 같은 선물 가격도 무엇과 비교하느냐에 따라 프리미엄이 크게 달라진다 —
            * 주말엔 금요일 종가와 비교하게 되므로 특히 그렇다. */
-          const prevClose = q.price != null && q.change != null ? q.price - q.change : null;
+          const prevClose = prevCloseOf(dailyBy[kr], q.tradedOn);
           const bases = [
             { key: 'live', label: q.marketState === 'OPEN' ? '장중' : '종가', price: q.price },
             q.extPrice ? { key: 'nxt', label: 'NXT', price: q.extPrice } : null,
             prevClose ? { key: 'prev', label: '전일종가', price: prevClose } : null,
           ].filter(Boolean).map((b) => ({
             ...b, gapPct: b.price ? ((krw / b.price) - 1) * 100 : null,
+            stockPct: b.price && fx ? ((usd * fx) / b.price - 1) * 100 : null,      // 은행 환율로 재면 — 순수하게 주식 몫
           }));
 
           // 기본 선택: 장중이면 현재가, 마감 후 NXT가 열려 있으면 NXT, 아니면 종가
@@ -74,7 +83,7 @@ module.exports = [
           };
         }).filter(Boolean);
 
-        return { usdtKrw, rows, asOf: Date.now() };
+        return { usdtKrw, usdKrw: fx, tetherPct, rows, asOf: Date.now() };
       });
       return sendJSON(res, 200, data);
     } },

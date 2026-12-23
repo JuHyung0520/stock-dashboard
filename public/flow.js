@@ -325,7 +325,7 @@ function renderSplit(d) {
     </div>
     ${s.dispersionZ != null ? `<div class="disp-bar">내부 분열도 ${s.dispersionZ.toFixed(2)}σ — ${
       Math.abs(s.dispersionZ) > 1.5 ? '평소보다 방향이 갈렸습니다' : '평소 수준'}</div>` : ''}`;
-  $('#splitNote').textContent = s.provisional ? '일부 잠정' : '확정치';
+  $('#splitNote').textContent = s.isToday ? '오늘 잠정치' : s.provisional ? '일부 잠정' : '확정치';
 }
 
 /* ── ④ 배신자 ── */

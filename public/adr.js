@@ -51,7 +51,7 @@ function renderHero(d) {
   $('#heroSide').innerHTML = [
     { k: 'ADR 기준 시총', v: `${(d.adr.marketCapKrw / 1e12).toFixed(0)}조`,
       sub: `뉴욕 값으로 환산 · ${(d.adr.tradedAt || '').slice(0, 10)} 종가`, tone: '' },
-    { k: '한국 기준 시총', v: `${((d.kr.price * 730492365) / 1e12).toFixed(0)}조`,
+    { k: '한국 기준 시총', v: d.kr.marketCapKrw ? `${(d.kr.marketCapKrw / 1e12).toFixed(0)}조` : '—',
       sub: `서울 값으로 환산 · ${d.kr.marketState === 'OPEN' ? '장중' : '직전 종가'}`, tone: '' },
     d.premium.hl != null
       ? { k: '24시간 선물 기준', v: pct(d.premium.hl, 1), sub: 'Hyperliquid xyz:SKHY', tone: '' }

@@ -92,7 +92,7 @@ function findTraitors(rows, { minStreak = 4 } = {}) {
 /* ── 기관 내부 대립 ──
  * "기관이 샀다"를 "연기금이 사고 금융투자가 팔았다"로 분해.
  * 분열도 = 7세부 순매수의 표준편차. 평소보다 크면 기관 내부가 갈라진 날. */
-function institutionSplit(rows) {
+function institutionSplit(rows, now = new Date()) {
   const today = rows[0];
   if (!today) return null;
   const bd = today.breakdown || {};
@@ -119,7 +119,9 @@ function institutionSplit(rows) {
     sellers: known.filter((m) => m.value < 0).sort((a, b) => a.value - b.value),
     dispersion: dispSeries[0],
     dispersionZ: M.robustZ(dispSeries),
-    provisional: known.length < 7,
+    // 7종이 다 채워져도 오늘 값이면 아직 바뀐다 — 전에는 장중에도 '확정치'라고 적었다
+    provisional: known.length < 7 || today.date === M.kstDate(now),
+    isToday: today.date === M.kstDate(now),
   };
 }
 
@@ -195,7 +197,7 @@ function buildMarket(rows) {
       daysAvailable: rows.length,
       missingToday: positions.filter((p) => p.missing).map((p) => p.label),
       insufficient: positions.filter((p) => p.insufficient).map((p) => p.label),
-      note: '당일 기록은 장중 잠정치이며 개인·기관세부·기타법인은 장 마감 후 채워집니다',
+      note: '당일 기록은 잠정치라 바뀔 수 있습니다. 비어 있는 주체는 장 마감 후 채워집니다',
     },
   };
 }
@@ -225,7 +227,7 @@ function scanStock({ code, name, flows, candles }) {
     close: closes[0],
     changePct: M.changePct(closes),
     disparity: M.disparity(closes, 20),
-    volumeRatio: M.volumeRatio(vols, { sessionProgress: M.sessionProgress() }),
+    volumeRatio: M.volumeRatio(vols, { sessionProgress: M.sessionProgress(new Date(), candles[0].date) }),
     foreign: intensity('foreign'),
     institution: intensity('institution'),
     individual: intensity('individual'),
