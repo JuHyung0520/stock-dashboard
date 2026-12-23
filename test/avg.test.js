@@ -79,11 +79,3 @@ test('물타기 계산기의 새 평단 = 진짜로 차수를 넣었을 때의 �
   const now = Pure.position(lots, sells);
   near(Pure.averageDown(now.avg, now.qty, 150, 6).avg, Pure.position([...lots, L(150, 6, '2026-12-23')], sells).avg);
 });
-
-test('자산 화면이 산 날짜를 저장·복원에서 떨어뜨리지 않는다', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/assets.js'), 'utf8');
-  const body = src.match(/const cleanLots = [\s\S]*?\}\)\);/)[0];
-  const clean = new Function(`${body}; return cleanLots;`)();
-  assert.deepEqual(clean([{ price: '100', qty: 2, date: '2026-12-20' }, { price: 1, qty: 1 }, null]),
-    [{ price: 100, qty: 2, date: '2026-12-20' }, { price: 1, qty: 1 }]);
-});

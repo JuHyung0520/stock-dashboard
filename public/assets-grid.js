@@ -13,8 +13,10 @@
  * 저장: localStorage('grids-v1') — 서버 전송 없음.
  */
 
+let gridsRaw = null;      // 이 탭이 마지막으로 읽거나 쓴 원문 — 다른 탭의 체결을 덮지 않으려고
 function loadGrids() {
-  const g = tryParse(localStorage.getItem('grids-v1'));
+  gridsRaw = localStorage.getItem('grids-v1');
+  const g = tryParse(gridsRaw);
   if (!Array.isArray(g)) return [];
   // 계좌 도입 전에 만든 그리드에는 aid가 없다 — 첫 계좌로 귀속시킨다.
   const first = state.accounts[0].aid;
@@ -31,8 +33,13 @@ function loadGrids() {
 }
 let grids = loadGrids();
 const saveGrids = () => {
+  if (localStorage.getItem('grids-v1') !== gridsRaw) {
+    grids = loadGrids();
+    toast('다른 탭에서 바뀐 그리드를 불러왔어요. 방금 한 기록은 다시 확인해 주세요');
+    return false;
+  }
   // 던지면 뒤의 renderGrids 가 안 돌아 버튼이 옛 상태로 남고, 다시 누르면 체결이 두 번 기록됐다
-  try { localStorage.setItem('grids-v1', JSON.stringify(grids)); return true; }
+  try { const raw = JSON.stringify(grids); localStorage.setItem('grids-v1', raw); gridsRaw = raw; return true; }
   catch (e) { console.error('그리드 저장 실패', e); saveFailed = true; markUpdated(false); return false; }
 };
 
@@ -153,7 +160,7 @@ function renderGrids() {
         <div class="gc-stat"><span class="k">APR</span><span class="v ${cls(c.apr)}">${pct(c.apr)}</span></div>
       </div>
       <div class="ladder">${rows.join('')}</div>
-      ${lastFills ? `<div class="gc-log">최근 체결: ${lastFills}</div>` : ''}
+      ${lastFills ? `<div class="gc-log">최근 체결: ${lastFills} <button class="acc-add" data-undo-fill="${g.uid}">마지막 체결 취소</button></div>` : ''}
     </div>`;
   })).join('');
 }
@@ -169,33 +176,24 @@ $('#gridList').addEventListener('click', (e) => {
     }
     return;
   }
+  const undo = e.target.closest('[data-undo-fill]');
+  if (undo) {
+    const g = grids.find((x) => x.uid === undo.dataset.undoFill);
+    if (g && AssetCalc.gridUndo(g)) { saveGrids(); renderGrids(); }
+    return;
+  }
   const btn = e.target.closest('[data-buy-cell],[data-sell-cell]');
   if (!btn) return;
   const g = grids.find((x) => x.uid === btn.dataset.grid);
   if (!g) return;
-  const P = gridBoundaries(g);
-  const isKR = g.id.startsWith('KR:');
-  const taxRate = (isKR && !g.isEtf) ? state.taxRate / 100 : 0;
-  const today = dayNow();
-  g.fills = g.fills || [];
-
-  if (btn.dataset.buyCell != null) {
-    const i = +btn.dataset.buyCell;
-    g.cellState[i] = { state: 'held', entryPx: P[i] };
-    g.fills.push({ type: 'buy', cell: i, px: P[i], date: today, net: 0 });
-  } else {
-    const i = +btn.dataset.sellCell;
-    const entry = g.cellState[i].entryPx;
-    const sellPx = P[i + 1];
-    const net = (sellPx - entry) * g.qty - sellPx * g.qty * taxRate;
-    g.cellState[i] = { state: 'cash' };
-    g.fills.push({ type: 'sell', cell: i, px: sellPx, entryPx: entry, date: today, net });
-  }
+  const buy = btn.dataset.buyCell != null;
+  AssetCalc.gridFill(g, buy ? 'buy' : 'sell', +(buy ? btn.dataset.buyCell : btn.dataset.sellCell), state.taxRate, dayNow());
   saveGrids(); renderGrids();
 });
 
 /* ── 새 그리드 폼 ── */
 let gnStock = null;   // { id, name, isEtf }
+let gnAuto = false;   // 범위가 자동으로 채운 값인가 — 직접 넣은 값은 종목을 바꿔도 지키고, 자동 값은 새로 채운다
 
 const gridSearch = $('#gridSearch');
 const gridSearchResults = $('#gridSearchResults');
@@ -229,18 +227,20 @@ gridSearchResults.addEventListener('click', async (e) => {
   gnStock = JSON.parse(btn.dataset.pick);
   gridSearch.value = gnStock.name;
   gridSearchResults.hidden = true;
+  const mine = gnStock;
   // 현재가 받아서 시작가 안내 + 범위 기본값 제안 (±8%)
   try {
     const { quotes } = await api(`/api/quotes?ids=${encodeURIComponent(gnStock.id)}`);
+    if (mine !== gnStock) return;      // 그새 다른 종목을 골랐다
     const p = quotes[0]?.price;
     if (p) {
       gnStock.startPrice = p;
       // 달러 종목을 정수로 반올림하면 센트가 통째로 사라진다
       const usd = !gnStock.id.startsWith('KR:');
       const r = (v) => (usd ? +v.toFixed(2) : Math.round(v));
-      if (!$('#gnLower').value) $('#gnLower').value = r(p * 0.92);
-      if (!$('#gnUpper').value) $('#gnUpper').value = r(p * 1.08);
-      $('#gnInfo').textContent = `현재가 ${money(p, usd ? 'USD' : 'KRW')}이 시작가가 돼요. 시작가 위 칸은 '보유'로 시작합니다. (기본 범위 ±8% 채워둠)`;
+      const fill = gnAuto || (!$('#gnLower').value && !$('#gnUpper').value);
+      if (fill) { $('#gnLower').value = r(p * 0.92); $('#gnUpper').value = r(p * 1.08); gnAuto = true; }
+      $('#gnInfo').textContent = `현재가 ${money(p, usd ? 'USD' : 'KRW')}이 시작가가 돼요. 시작가 위 칸은 '보유'로 시작합니다.${fill ? ' (기본 범위 ±8% 채워둠)' : ''}`;
     }
   } catch {}
   validateGn();
@@ -250,7 +250,10 @@ function validateGn() {
   const lower = +$('#gnLower').value, upper = +$('#gnUpper').value;
   const cells = +$('#gnCells').value, qty = +$('#gnQty').value;
   $('#gnCreate').disabled = !(gnStock?.startPrice && lower > 0 && upper > lower && cells >= 2 && qty > 0);
+  const p = gnStock?.startPrice, out = p && lower > 0 && upper > lower && (p < lower || p > upper);
+  $('#gnWarn').textContent = out ? `현재가 ${money(p, gridCur(gnStock))}이 이 범위 ${p > upper ? '위' : '아래'}에 있어요. 범위를 확인하세요.` : '';
 }
+for (const id of ['gnLower', 'gnUpper']) $('#' + id).addEventListener('input', () => { gnAuto = false; });
 ['gnLower', 'gnUpper', 'gnCells', 'gnQty'].forEach((id) => $('#' + id).addEventListener('input', validateGn));
 
 $('#gnCreate').addEventListener('click', () => {
@@ -271,7 +274,7 @@ $('#gnCreate').addEventListener('click', () => {
   };
   grids.push(g);
   saveGrids();
-  gnStock = null;
+  gnStock = null; gnAuto = false;
   gridSearch.value = '';
   ['gnLower', 'gnUpper', 'gnQty'].forEach((id) => { $('#' + id).value = ''; });
   $('#gridNew').open = false;
@@ -299,6 +302,6 @@ async function refreshGridQuotes() {
     const { quotes } = await api(`/api/quotes?ids=${encodeURIComponent(ids)}`);
     for (const q of quotes) state.quotes.set(q.id, q);
   } catch {}
-  renderGrids();
+  calmly(renderGrids);
 }
 setInterval(() => { if (!document.hidden && assetTab === 'grid') refreshGridQuotes(); }, REFRESH);

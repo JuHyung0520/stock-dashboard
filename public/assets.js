@@ -33,61 +33,10 @@ const tryParse = (raw) => { try { return JSON.parse(raw || 'null'); } catch { re
 const dayNow = () => new Date().toLocaleDateString('sv-SE');   // 내 시계의 오늘. toISOString 은 UTC 라 오전 9시 전엔 어제가 적힌다
 const uid = (p) => `${p}${Math.random().toString(36).slice(2, 8)}`;
 
-function migrateV1toV2(v1) {
-  const aid = 'a1';
-  return {
-    v: 2,
-    taxRate: v1.taxRate ?? 0.15,
-    accounts: [{ aid, name: '일반' }],
-    // 기존 필드는 하나도 건드리지 않는다 — aid만 붙인다 (무손실)
-    holdings: v1.holdings.map((h) => ({ ...h, aid })),
-    activeAid: 'all',
-  };
-}
-
-/* 매 로드마다 형태를 강제한다. 손으로 편집한 파일을 가져와도 죽지 않아야 한다. */
+const migrateV1toV2 = AssetCalc.migrate;
 function normalize(d) {
-  const out = { v: 2, taxRate: typeof d.taxRate === 'number' ? d.taxRate : 0.15 };
-  // 중복 aid 를 남기면 '전체' 보기에서 같은 보유가 두 번 그려지고,
-  // 사용자가 중복인 줄 알고 하나를 지우면 하나뿐인 원본이 사라진다
-  const seenAid = new Set();
-  out.accounts = (Array.isArray(d.accounts) ? d.accounts : [])
-    .filter((a) => a && a.aid && !seenAid.has(String(a.aid)) && seenAid.add(String(a.aid)))
-    .map((a) => ({ aid: String(a.aid), name: String(a.name || '계좌') }));
-  if (!out.accounts.length) out.accounts = [{ aid: 'a1', name: '일반' }];
-  const valid = new Set(out.accounts.map((a) => a.aid));
-  const first = out.accounts[0].aid;
-
-  /* 행 식별자는 고유 hid 다.
-   * 처음엔 aid|id 복합키를 썼는데, 계좌를 지워 보유를 다른 계좌로 옮길 때
-   * 그쪽에 같은 종목이 있으면 키가 겹쳐서 한 행을 고치면 다른 행이 바뀐다.
-   * hid 를 쓰면 이 문제가 구조적으로 사라진다. */
-  /* lots/sells 는 배열인지만 보면 부족하다. 다른 도구에서 만든 JSON 은 숫자를 문자열로 담는데,
-   * "100" + "200" 같은 문자열 연산이 섞이면 평단이 조용히 틀려서 그 값으로 손익·세금이 전부 계산된다.
-   * null 원소는 렌더를 죽인다. 여기서 한 번에 정규화한다. */
-  const cleanLots = (arr) => (Array.isArray(arr) ? arr : [])
-    .filter((l) => l && typeof l === 'object')
-    .map((l) => ({ price: Number(l.price) || 0, qty: Number(l.qty) || 0, ...(typeof l.date === 'string' && l.date ? { date: l.date } : {}) }));
-  const cleanSells = (arr) => (Array.isArray(arr) ? arr : [])
-    .filter((x) => x && typeof x === 'object')
-    .map((x) => ({ price: Number(x.price) || 0, qty: Number(x.qty) || 0, date: typeof x.date === 'string' ? x.date : '' }));
-
-  const seen = new Set();
-  const rawCount = Array.isArray(d.holdings) ? d.holdings.length : 0;
-  out.holdings = (Array.isArray(d.holdings) ? d.holdings : []).filter((h) => h && h.id).map((h) => {
-    let hid = h.hid;
-    if (!hid || seen.has(hid)) { hid = uid('h'); needsSave = true; }
-    seen.add(hid);
-    return {
-      ...h, hid,
-      // 고아 방지 — 계좌를 지운 뒤 남은 보유는 첫 계좌로 흡수한다
-      aid: valid.has(h.aid) ? h.aid : first,
-      lots: cleanLots(h.lots).length ? cleanLots(h.lots) : [{ price: 0, qty: 0 }],
-      sells: cleanSells(h.sells),
-    };
-  });
-  out.dropped = rawCount - out.holdings.length;    // 버린 개수 — 가져오기 확인창에서 알려준다
-  out.activeAid = d.activeAid === 'all' || valid.has(d.activeAid) ? d.activeAid : 'all';
+  const out = AssetCalc.normalize(d, uid);
+  if (out.regenerated) needsSave = true;
   return out;
 }
 
@@ -128,6 +77,7 @@ function load() {
 }
 
 const state = { ...load(), quotes: new Map(), openKey: null };
+let lastRaw = localStorage.getItem('assets-v2');   // 이 탭이 마지막으로 읽거나 쓴 원문
 // 변환 결과를 바로 확정한다. 안 그러면 v1이 계속 원본 노릇을 해서
 // "지금 보고 있는 게 어느 쪽 데이터인가"가 모호해진다. (v1은 그대로 둔다 — 되돌릴 길)
 if (needsSave) save();
@@ -150,12 +100,32 @@ if (brokenV2) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showBanner);
   else showBanner();
 }
+/* 다른 탭이 쓴 것을 이 탭으로 받아들인다. 보고 있는 계좌는 탭마다 따로다. 깨졌거나 비었으면 받지 않는다(이쪽이 성한 사본) */
+function adopt(raw) {
+  const d = tryParse(raw);
+  if (!d || d.v !== 2) return false;
+  const { holdings, accounts, taxRate } = normalize(d);
+  Object.assign(state, { holdings, accounts, taxRate });
+  if (state.activeAid !== 'all' && !accounts.some((a) => a.aid === state.activeAid)) state.activeAid = 'all';
+  lastRaw = raw;
+  return true;
+}
+
 function save() {
+  /* 탭을 두 개 열어 두면 옛 탭이 기억하던 목록을 통째로 써서, 계좌 버튼 하나만 눌러도 새 탭의 입력이 사라졌다.
+   * 그새 바뀌었으면 덮지 않고 그쪽을 받아들인다 — 방금 한 입력 하나보다 저쪽 기록 전체가 크다. */
+  const now = localStorage.getItem('assets-v2');
+  if (now !== lastRaw && adopt(now)) {
+    toast('다른 탭에서 바뀐 기록을 불러왔어요. 방금 한 입력은 다시 확인해 주세요');
+    return;
+  }
   try {
-    localStorage.setItem('assets-v2', JSON.stringify({
+    const raw = JSON.stringify({
       v: 2, taxRate: state.taxRate, accounts: state.accounts,
       holdings: state.holdings, activeAid: state.activeAid,
-    }));
+    });
+    localStorage.setItem('assets-v2', raw);
+    lastRaw = raw;
     saveFailed = false;
   } catch (e) {
     // 저장 실패를 조용히 삼키면 화면은 성공한 척하고 사용자는 입력이 남은 줄 안다
@@ -207,49 +177,31 @@ async function refreshQuotes() {
   render();
 }
 
-/* ── 계산 ── */
-function calc(h) {
-  const q = state.quotes.get(h.id);
-  const isKR = h.id.startsWith('KR:');
-  /* 매도 수량이 매수 기록을 넘으면(무상증자분·타 계좌 물량을 헷갈려 넣는 흔한 실수)
-   * 보유수량이 음수가 되고, 그 음수 평가금·매입금이 상단 합계에 그대로 더해진다.
-   * 0으로 막고 대신 '기록이 안 맞는다'는 신호를 올린다 — 조용히 계산하면 총합이 거짓이 된다. */
-  const { avg, qty, buyQty, sellQty, oversold, misordered, soldAt } = Pure.position(h.lots, h.sells);
-  const firstBuy = [h.firstBuyDate, ...h.lots.map((l) => l.date)].filter(Boolean).sort()[0];
+/* ── 계산 ── 은 assets-calc.js 에 있다(테스트가 부를 수 있게) */
+const calc = (h) => AssetCalc.holding(h, state.quotes.get(h.id), state.taxRate);
+const totals = AssetCalc.totals;
 
-  const price = q?.price ?? null;                     // 실시간(장중) 또는 종가
-  const cost = avg * qty;
-  const evalAmt = price != null ? price * qty : null;
-  const taxRate = (isKR && !h.isEtf) ? state.taxRate / 100 : 0;
-  const tax = evalAmt != null ? evalAmt * taxRate : 0;
-  const pnlGross = evalAmt != null ? evalAmt - cost : null;
-  const pnlNet = pnlGross != null ? pnlGross - tax : null;
-  const rate = pnlNet != null && cost > 0 ? (pnlNet / cost) * 100 : null;
+/* ── 안내 줄 ── undo 를 주면 '되돌리기' 버튼이 붙는다(대시보드 관심종목 삭제와 같은 모양) */
+let toastTimer = null;
+function toast(msg, undo) {
+  clearTimeout(toastTimer);
+  let t = $('#undoToast');
+  if (!t) { t = document.createElement('div'); t.id = 'undoToast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button class="undo-btn">되돌리기</button>' : ''}`;
+  if (undo) t.querySelector('button').onclick = () => { t.classList.remove('on'); undo(); };
+  t.classList.add('on');
+  toastTimer = setTimeout(() => t.classList.remove('on'), 8000);
+}
 
-  // 실현손익
-  const realized = (h.sells || []).map((s) => {
-    if (!(s.price > 0 && s.qty > 0)) return null;
-    const at = soldAt.get(s);                        // 그때의 평단 — 나중에 더 사도 이미 번 돈은 안 바뀐다
-    const gross = (s.price - at) * s.qty;
-    const sTax = s.price * s.qty * taxRate;
-    const net = gross - sTax;
-    const r = at > 0 ? (net / (at * s.qty)) * 100 : null;
-    /* APR 은 보유 기간이 실제로 알려져 있을 때만 낸다.
-     * firstBuyDate 는 '처음 수량을 입력한 날'이지 실제 첫 매수일이 아니다.
-     * 오늘 입력하고 오늘 매도를 적으면 days=1 로 클램프되어 +1,767% 같은 값이 찍히는데,
-     * 이건 정보가 아니라 소음이다. 최소 보유일을 넘길 때만 표시한다. */
-    let apr = null;
-    if (r != null && s.date && firstBuy) {
-      const days = (new Date(s.date) - new Date(firstBuy)) / 86400000;
-      if (days >= 7) apr = (r / days) * 365;
-    }
-    return { ...s, net, rate: r, apr, __src: s };
-  }).filter(Boolean);
-  const realizedNet = realized.reduce((a, r) => a + r.net, 0);
-  const gap = qty > 0 ? Pure.toAvg(price, avg) : null;   // 지금 주가에서 평단까지
-
-  return { q, isKR, qty, buyQty, sellQty, oversold, misordered, avg, gap, price, taxRate, cost, evalAmt, tax, pnlGross, pnlNet, rate, realized, realizedNet,
-           marketState: q?.marketState ?? null, currency: q?.currency || (isKR ? 'KRW' : 'USD') };
+/* ── 누르는 중에는 다시 그리지 않는다 ──
+ * 숫자를 치고 곧장 버튼을 누르면 '누름 → 입력칸 벗어남 → 다시 그림 → 뗌' 순서라, 눌렀던 버튼이 떼기 전에 사라져
+ * 첫 클릭이 먹히지 않았다. 손을 뗀 다음에 그린다. 3초 넘게 누르고 있으면(창 밖에서 뗀 경우) 푼다 */
+let downAt = 0;
+const waiting = new Set();
+const calmly = (fn) => { if (Date.now() - downAt < 3000) waiting.add(fn); else fn(); };
+addEventListener('pointerdown', () => { downAt = Date.now(); }, true);
+for (const ev of ['pointerup', 'pointercancel', 'blur']) {
+  addEventListener(ev, () => setTimeout(() => { downAt = 0; const fs = [...waiting]; waiting.clear(); fs.forEach((f) => f()); }, 0), ev !== 'blur');
 }
 
 /* ── 포맷 ── */
@@ -284,32 +236,32 @@ function gapLine(c) {
 }
 
 /* ── 렌더 ── */
-function render() {
+function render() { calmly(renderNow); }
+function renderNow() {
   renderAccounts();
   renderSummary();
-  /* 입력 중이면 목록을 재구성하지 않는다.
-   * 5초 폴링이 refreshQuotes → render 를 계속 부르기 때문에, 이 가드가 없으면
-   * 평단을 5초 넘게 타이핑할 때 innerHTML 교체로 커서가 날아간다(기존 버그).
-   * 계좌가 붙어 행 수가 늘면 증상이 더 나빠지므로 여기서 같이 막는다. */
   AvgDown.refresh();
-  if ($('#holdingsBody').contains(document.activeElement)) return;
-  renderHoldings();
+  /* 입력 중이면 목록을 새로 만들지 않는다 — 5초마다 innerHTML 을 갈면 커서가 날아간다.
+   * 대신 숫자 칸만 갈아 끼운다. 전에는 통째로 건너뛰어서, 위 합계는 바뀌는데 아래 줄은 몇 분이고 옛 값이었다. */
+  if ($('#holdingsBody').contains(document.activeElement)) patchHoldings(); else renderHoldings();
 }
 
-/* 합산은 '전체'와 '계좌별'이 같은 코드를 타야 한다 — 순수 함수로 뽑는다 */
-function totals(rows) {
-  const krw = rows.filter((r) => r.currency !== 'USD' && r.evalAmt != null);
-  const usd = rows.filter((r) => r.currency === 'USD' && r.evalAmt != null);
-  const sum = (arr, k) => arr.reduce((a, r) => a + (r[k] ?? 0), 0);
-  // 시세를 못 받은 종목이 있으면 합계가 그만큼 비어 있다는 뜻 — 화면에서 밝힌다
-  const pending = rows.filter((r) => r.evalAmt == null && r.cost > 0).length;
-  return {
-    krw, usd, pending,
-    kEval: sum(krw, 'evalAmt'), kCost: sum(krw, 'cost'), kTax: sum(krw, 'tax'),
-    kGross: sum(krw, 'pnlGross'), kNet: sum(krw, 'pnlNet'),
-    kRealized: sum(rows.filter((r) => r.currency !== 'USD'), 'realizedNet'),
-    uEval: sum(usd, 'evalAmt'), uNet: sum(usd, 'pnlNet'),
+const LIVE_CELLS = ['.h-row', '.gap-line', '.lot-sum', '.sell-result', '.realized-sum'];   // 입력칸이 없는 조각만
+function patchHoldings() {
+  const next = document.createElement('template');
+  next.innerHTML = holdingsHtml();
+  const body = $('#holdingsBody');
+  const swap = (from, to, sels) => {
+    for (const sel of sels) {
+      const a = [...from.querySelectorAll(sel)], b = [...to.querySelectorAll(sel)];
+      if (a.length === b.length) a.forEach((el, i) => { if (el.innerHTML !== b[i].innerHTML) el.innerHTML = b[i].innerHTML; el.className = b[i].className; });
+    }
   };
+  swap(body, next.content, ['.acc-group']);
+  for (const el of body.querySelectorAll('.holding')) {
+    const to = [...next.content.querySelectorAll('.holding')].find((x) => x.dataset.key === el.dataset.key);
+    if (to) swap(el, to, LIVE_CELLS);
+  }
 }
 
 function renderAccounts() {
@@ -329,13 +281,10 @@ function renderAccounts() {
 }
 
 function renderSummary() {
-  // 통화 혼합(원+달러) 문제: 합계는 원화 종목만 합산하고, 달러 종목은 별도 표기
-  const rows = viewHoldings().map(calc);
-  const t = totals(rows);
-  const { krw, usd } = t;
-  const kEval = t.kEval, kCost = t.kCost, kTax = t.kTax;
-  const kGross = t.kGross, kNet = t.kNet, kRealized = t.kRealized;
-  const uEval = t.uEval, uNet = t.uNet;
+  // 통화 혼합(원+달러) 문제: 합계는 원화끼리·달러끼리만 낸다
+  const t = totals(viewHoldings().map(calc));
+  const krw = t.krw.rows, usd = t.usd.rows;
+  const onlyUsd = usd.length > 0 && !t.krw.has, hero = onlyUsd ? t.usd : t.krw, cur = onlyUsd ? 'USD' : 'KRW';
 
   /* 주말·야간에 이 화면을 열면 금요일 종가가 '지금 내 자산'으로 읽힌다.
    * 숫자만 크게 보여주고 시점을 안 밝히면 그 오독을 막을 방법이 없다. */
@@ -345,29 +294,36 @@ function renderSummary() {
   const kStates = stateOf(krw), uStates = stateOf(usd);
   const word = (st) => (st.size === 0 ? null : st.has('OPEN') ? '장중' : '종가');
   // 히어로 숫자는 원화 합계다(원화가 없을 때만 달러) — 배지도 그 통화를 따라간다
-  const heroStates = krw.length || !usd.length ? kStates : uStates;
+  const heroStates = onlyUsd ? uStates : kStates;
   const heroOpen = heroStates.has('OPEN');
   const base = state.activeAid === 'all' ? '총 평가금' : `${accName(state.activeAid)} 평가금`;
   $('.sum-label').innerHTML = heroStates.size === 0
     ? base
     : `${base} <span class="as-of ${heroOpen ? 'live' : 'closed'}">${heroOpen ? '장중' : '종가 기준'}</span>`;
-  $('#sumEval').textContent = krw.length || !usd.length ? money(kEval, 'KRW') : money(uEval, 'USD');
-  const netRate = kCost > 0 ? (kNet / kCost) * 100 : null;
-  $('#sumPnl').innerHTML = krw.length
-    ? `<span class="${cls(kNet)}">${signMoney(kNet, 'KRW')}원 (${pct(netRate)})</span> <span class="sum-label">순손익 · 거래세 차감</span>`
+  $('#sumEval').textContent = hero.rows.length || !t.pending ? money(hero.eval, cur) : '—';   // 시세를 하나도 못 받았는데 0원이라 하지 않는다
+  const signed = (v, c) => `<span class="${cls(v)}">${signMoney(v, c)}</span>`;
+  // 매일 열면 가장 먼저 궁금한 것 — 하루 새 얼마나 움직였나. 장이 닫혔으면 '오늘'이라 하지 않는다
+  const dayLine = (s, c, st) => (s.day == null ? '' : `<div class="sum-day">${c === 'USD' && !onlyUsd ? '미국 ' : ''}${st.has('OPEN') ? '오늘' : '마지막 거래일'}
+    <b class="${cls(s.day)}">${signMoney(s.day, c)}${c === 'USD' ? '' : '원'} (${pct(s.dayRate)})</b></div>`);
+  $('#sumPnl').innerHTML = hero.rows.length
+    ? `<span class="${cls(hero.net)}">${signMoney(hero.net, cur)}${onlyUsd ? '' : '원'} (${pct(hero.rate)})</span> <span class="sum-label">${onlyUsd ? '평가손익' : '순손익 · 거래세 차감'}</span>`
+      + dayLine(t.krw, 'KRW', kStates) + dayLine(t.usd, 'USD', uStates)
     : '';
 
-  const items = [
-    ['총 매입', moneyShort(kCost, 'KRW')],
-    ['세전 손익', `<span class="${cls(kGross)}">${signMoney(kGross, 'KRW')}</span>`],
-    ['거래세(매도 시)', moneyShort(kTax, 'KRW')],
-    ['실현손익 누계', `<span class="${cls(kRealized)}">${signMoney(kRealized, 'KRW')}</span>`],
+  // 달러만 있는 계좌에 원화 칸을 띄우면 '총 매입 0 · 손익 0'으로 읽힌다
+  const items = onlyUsd ? [] : [
+    ['총 매입', moneyShort(t.krw.cost, 'KRW')],
+    ['세전 손익', signed(t.krw.gross, 'KRW')],
+    ['거래세(매도 시)', moneyShort(t.krw.tax, 'KRW')],
+    [t.usd.has ? '실현손익 누계(원화)' : '실현손익 누계', signed(t.krw.realized, 'KRW')],
   ];
   if (usd.length) {
     const uw = word(uStates);
-    items.push(['미국 평가', `${money(uEval, 'USD')} <span class="${cls(uNet)}">(${signMoney(uNet, 'USD')})</span>`
+    if (!onlyUsd) items.push(['미국 평가', `${money(t.usd.eval, 'USD')} <span class="${cls(t.usd.net)}">(${signMoney(t.usd.net, 'USD')})</span>`
       + (uw ? ` <span class="as-of ${uw === '장중' ? 'live' : 'closed'}">${uw}</span>` : '')]);
+    else items.push(['총 매입', money(t.usd.cost, 'USD')]);
   }
+  if (t.usd.sold || onlyUsd) items.push([onlyUsd ? '실현손익 누계' : '미국 실현손익', signed(t.usd.realized, 'USD')]);
   if (t.pending) items.push(['시세 대기', `<span class="sub warn">${t.pending}종목 — 합계에서 빠져 있음</span>`]);
   // 통화가 섞이면 시점도 섞인다 — 한 줄로 뭉뚱그리지 않고 둘 다 적는다
   const asOf = [
@@ -379,12 +335,11 @@ function renderSummary() {
     `<div class="sg-item"><span class="sg-k">${k}</span><span class="sg-v">${v}</span></div>`).join('');
 }
 
-function renderHoldings() {
-  const body = $('#holdingsBody');
+function renderHoldings() { $('#holdingsBody').innerHTML = holdingsHtml(); }
+function holdingsHtml() {
   if (!viewHoldings().length) {
-    body.innerHTML = `<div class="empty-assets">위에서 종목을 검색해 보유 수량과 평단을 입력하세요.<br>
+    return `<div class="empty-assets">위에서 종목을 검색해 보유 수량과 평단을 입력하세요.<br>
       데이터는 이 브라우저(localStorage)에만 저장되고 어디로도 전송되지 않아요.</div>`;
-    return;
   }
 
   const head = `<div class="h-head">
@@ -404,7 +359,7 @@ function renderHoldings() {
     const dated = (h.sells || []).length > 0 || h.lots.some((l) => l.date);   // 판 적이 없으면 순서가 평단에 영향이 없어 날짜를 묻지 않는다
     const badge = `<span class="badge ${c.isKR ? 'kr' : 'us'}">${c.isKR ? (h.isEtf ? 'ETF' : '국내') : '미국'}</span>`;
     const ext = c.q?.extPrice
-      ? `<span class="sub ${cls(c.q.extPct)}">NXT ${moneyShort(c.q.extPrice, c.currency)} ${pct(c.q.extPct)}</span>` : '';
+      ? `<span class="sub ${cls(c.q.extPct)}">${c.isKR ? 'NXT' : '장외'} ${moneyShort(c.q.extPrice, c.currency)} ${pct(c.q.extPct)}</span>` : '';
 
     // data-key 는 복합키 — id 단독이면 같은 종목을 두 계좌에 가졌을 때 앞의 것만 잡힌다
     return `<div class="holding${isOpen ? ' open' : ''}" data-key="${esc(keyOf(h))}">
@@ -468,13 +423,13 @@ function renderHoldings() {
     </div>`;
   };
 
-  body.innerHTML = head + groups.map((g) => {
+  return head + groups.map((g) => {
     if (!g.acc) return g.rows.map(rowHtml).join('');
     const t = totals(g.rows.map(calc));
     const sub = [
-      t.krw.length ? `평가 ${moneyShort(t.kEval, 'KRW')}원` : null,
-      t.krw.length ? `<span class="${cls(t.kNet)}">${signMoney(t.kNet, 'KRW')}</span>` : null,
-      t.usd.length ? `미국 ${money(t.uEval, 'USD')}` : null,
+      t.krw.rows.length ? `평가 ${moneyShort(t.krw.eval, 'KRW')}원` : null,
+      t.krw.rows.length ? `<span class="${cls(t.krw.net)}">${signMoney(t.krw.net, 'KRW')}</span>` : null,
+      t.usd.rows.length ? `미국 ${money(t.usd.eval, 'USD')} <span class="${cls(t.usd.net)}">${signMoney(t.usd.net, 'USD')}</span>` : null,
     ].filter(Boolean).join(' · ');
     return `<div class="acc-group"><span class="ag-name">${esc(g.acc.name)}</span><span class="ag-sub">${sub}</span></div>`
       + g.rows.map(rowHtml).join('');

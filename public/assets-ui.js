@@ -21,9 +21,9 @@ $('#holdingsBody').addEventListener('click', (e) => {
     save(); reopen(key); return;
   }
   const delLot = e.target.closest('[data-del-lot]');
-  if (delLot) { h.lots.splice(+delLot.dataset.delLot, 1); save(); reopen(key); return; }
+  if (delLot) { dropLine(key, 'lots', +delLot.dataset.delLot, '매수 차수'); return; }
   const delSell = e.target.closest('[data-del-sell]');
-  if (delSell) { h.sells.splice(+delSell.dataset.delSell, 1); save(); reopen(key); return; }
+  if (delSell) { dropLine(key, 'sells', +delSell.dataset.delSell, '매도 기록'); return; }
   if (e.target.closest('[data-del-holding]')) {
     if (!confirm(`${h.name}${state.activeAid === 'all' ? ` (${accName(h.aid)})` : ''} 을(를) 삭제할까요? 입력한 차수·매도 기록이 함께 지워져요.`)) return;
     state.holdings = state.holdings.filter((x) => keyOf(x) !== key);
@@ -35,6 +35,18 @@ $('#holdingsBody').addEventListener('click', (e) => {
     forceRender();
   }
 });
+
+/* ✕ 는 작아서 빗나가기 쉬운데, 잃는 것은 다시 만들기 가장 어려운 기록이다. 매번 묻는 대신 되돌릴 수 있게 한다 */
+function dropLine(key, kind, i, what) {
+  const h = findByKey(key), [gone] = h[kind].splice(i, 1);
+  save(); reopen(key);
+  if (!gone || !(gone.price || gone.qty)) return;      // 빈 줄은 되돌릴 것도 없다
+  toast(`${h.name} ${what} 삭제됨`, () => {
+    const cur = findByKey(key); if (!cur) return;
+    cur[kind] = cur[kind] || []; cur[kind].splice(Math.min(i, cur[kind].length), 0, gone);
+    save(); reopen(key);
+  });
+}
 
 // 구조가 바뀐 뒤엔 커서 가드를 무시하고 반드시 다시 그린다.
 // 그리드 탭이 열려 있으면 그쪽도 계좌 필터가 바뀌므로 같이 갱신한다.
@@ -61,12 +73,18 @@ $('#holdingsBody').addEventListener('input', (e) => {
   else if (t.dataset.sellDate != null) h.sells[+t.dataset.sellDate].date = t.value;
   if (!h.firstBuyDate && h.lots.some((l) => l.qty > 0)) h.firstBuyDate = dayNow();
   save();
-  renderSummary();   // 합계만 갱신 — 입력 중 전체 재렌더하면 커서가 날아간다
+  renderSummary(); patchHoldings();   // 입력칸은 두고 숫자만 — 전체를 다시 그리면 커서가 날아간다
 });
 $('#holdingsBody').addEventListener('focusout', (e) => {
   // blur 직후엔 activeElement가 body로 빠지므로 render()의 커서 가드에 걸리지 않는다.
   // 다만 같은 패널 안 다른 입력으로 옮겨가는 중이면 가드가 걸려 재렌더를 건너뛴다 — 의도된 동작.
   if (e.target.matches('input')) setTimeout(render, 0);
+});
+
+/* ── 다른 탭에서 바뀌면 이 탭도 따라간다 ── 이 이벤트는 '다른' 탭에서만 온다 — 사용자의 손은 여기에 없으므로 다시 그려도 된다 */
+addEventListener('storage', (e) => {
+  if (e.key === 'assets-v2' && e.newValue && adopt(e.newValue)) { paintTax(); forceRender(); }
+  if (e.key === 'grids-v1') { grids = loadGrids(); renderGrids(); }
 });
 
 /* ── 계좌 관리 ── */
@@ -138,18 +156,18 @@ $('#accountBar').addEventListener('click', (e) => {
 });
 
 /* ── 거래세 탭 ── */
-document.querySelectorAll('#taxTabs .tab').forEach((b) => {
-  if (parseFloat(b.dataset.tax) === state.taxRate) {
-    document.querySelectorAll('#taxTabs .tab').forEach((x) => x.classList.remove('active'));
-    b.classList.add('active');
-  }
-});
+function paintTax() {
+  document.querySelectorAll('#taxTabs .tab').forEach((b) => b.classList.toggle('active', parseFloat(b.dataset.tax) === state.taxRate));
+  const now = AssetCalc.taxOn(dayNow()), off = state.taxRate > 0 && state.taxRate !== now;
+  $('#taxNote').innerHTML = `거래세는 지금 다 팔 때를 가정해 평가손익에서 빼요. 이미 판 기록은 판 해의 세율로 계산해요. ETF·미국 종목은 없어요.${
+    off ? ` <b class="warn">지금 파는 주식의 세율은 ${now}%인데 ${state.taxRate}%가 골라져 있어요.</b>` : ''}`;
+}
+paintTax();
 $('#taxTabs').addEventListener('click', (e) => {
   const b = e.target.closest('.tab');
   if (!b) return;
   state.taxRate = parseFloat(b.dataset.tax);
-  document.querySelectorAll('#taxTabs .tab').forEach((x) => x.classList.toggle('active', x === b));
-  save(); render();
+  save(); paintTax(); render();
 });
 
 /* ── 검색 → 종목 추가 (대시보드와 같은 UX + 키보드) ── */
@@ -216,12 +234,27 @@ document.addEventListener('click', (e) => {
 });
 
 /* ── 백업 ── */
+const LISTS = { 'watchlist-v1': '관심종목', 'etf-v1': 'ETF', 'peak-codes-v1': '전고대비', 'mcap-picks-v1': '시총비교' };   // 다른 화면의 목록도 같이 담는다
+function paintBackupAge() {
+  const at = localStorage.getItem('assets-export-at'), days = at ? Math.round((new Date(dayNow()) - new Date(at)) / 86400000) : null;
+  $('#backupAge').textContent = days == null ? '아직 백업한 적 없음 ·' : `마지막 백업 ${days <= 0 ? '오늘' : `${days}일 전`} ·`;
+}
+paintBackupAge();
+/* 덮어쓰기 전에 지금 것을 남긴다. 최근 3개만 — 계속 쌓이면 저장 공간이 차서 정작 저장이 실패한다 */
+function keepCopy(key) {
+  const raw = localStorage.getItem(key); if (!raw) return;
+  const old = Object.keys(localStorage).filter((k) => k.startsWith(`${key}-backup-2`)).sort();
+  for (const k of old.slice(0, Math.max(0, old.length - 2))) localStorage.removeItem(k);
+  try { localStorage.setItem(`${key}-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`, raw); } catch { /* 용량 초과 시 백업 생략 */ }
+}
+const countOf = (d) => `종목 ${d.holdings.length}개 · 매수 ${d.holdings.reduce((n, h) => n + h.lots.filter((l) => l.qty > 0).length, 0)}건 · 매도 ${d.holdings.reduce((n, h) => n + (h.sells || []).length, 0)}건 · 계좌 ${d.accounts.length}개`;
 $('#exportBtn').addEventListener('click', () => {
   /* 그리드를 반드시 포함한다 — 전에는 빠져 있어서 "백업했다"고 믿고
    * 그리드 체결 기록을 잃을 수 있었다. */
   const payload = {
     v: 2, taxRate: state.taxRate, accounts: state.accounts,
     holdings: state.holdings, grids: tryParse(localStorage.getItem('grids-v1')) || [],
+    lists: Object.fromEntries(Object.keys(LISTS).map((k) => [k, tryParse(localStorage.getItem(k))]).filter(([, v]) => Array.isArray(v))),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -229,6 +262,8 @@ $('#exportBtn').addEventListener('click', () => {
   a.download = `assets-${dayNow()}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
+  try { localStorage.setItem('assets-export-at', dayNow()); } catch { /* 날짜를 못 적어도 백업은 됐다 */ }
+  paintBackupAge();
 });
 $('#importBtn').addEventListener('click', () => $('#importFile').click());
 $('#importFile').addEventListener('change', async (e) => {
@@ -253,13 +288,14 @@ $('#importFile').addEventListener('change', async (e) => {
         + (curGrids.length && !fileGrids.length ? '  ⚠️ 지금 있는 그리드가 전부 사라집니다' : '');
 
     const dropLine = norm.dropped > 0 ? `\n· 형식이 잘못된 ${norm.dropped}건은 제외됩니다` : '';
-    if (!confirm(`불러올 내용\n· 종목 ${norm.holdings.length}개 · 계좌 ${norm.accounts.length}개${gridLine}${dropLine}\n\n현재 데이터를 덮어씁니다. 계속할까요?`)) return;
+    const lists = Object.entries(d.lists && typeof d.lists === 'object' ? d.lists : {}).filter(([k, v]) => Object.hasOwn(LISTS, k) && Array.isArray(v));
+    const listLine = lists.length ? `\n· ${lists.map(([k]) => LISTS[k]).join('·')} 목록도 파일 것으로 바꿉니다` : '';
+    if (!confirm(`지금: ${countOf(state)}\n파일: ${countOf(norm)}${gridLine}${listLine}${dropLine}\n\n지금 데이터를 파일 것으로 바꿉니다. 계속할까요?`)) return;
+    const before = Object.fromEntries(['assets-v2', 'grids-v1', ...lists.map(([k]) => k)].map((k) => [k, localStorage.getItem(k)]));
 
-    // 되돌릴 길을 남긴다 — 그리드는 지금까지 백업 대상이 아니었다
-    if (fileGrids !== null && curGrids.length) {
-      const bk = `grids-v1-backup-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`;
-      try { localStorage.setItem(bk, JSON.stringify(curGrids)); } catch { /* 용량 초과 시 백업 생략 */ }
-    }
+    // 되돌릴 길을 남긴다 — 전에는 그리드만 남기고 정작 보유 기록은 그냥 덮었다
+    keepCopy('assets-v2');
+    if (fileGrids !== null && curGrids.length) keepCopy('grids-v1');
 
     state.holdings = norm.holdings;
     state.accounts = norm.accounts;
@@ -272,9 +308,16 @@ $('#importFile').addEventListener('change', async (e) => {
       grids = loadGrids();
       renderGrids();
     }
-    save(); refreshQuotes();
+    for (const [k, v] of lists) localStorage.setItem(k, JSON.stringify(v));
+    save(); paintTax(); forceRender(); refreshQuotes();
+    toast('파일을 가져왔어요', () => {
+      for (const [k, v] of Object.entries(before)) if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v);
+      adopt(before['assets-v2']); grids = loadGrids();
+      paintTax(); forceRender(); refreshQuotes();
+    });
   } catch (err) {
     alert('가져오기 실패: ' + err.message);
+  } finally {
+    e.target.value = '';      // 취소해도 비운다 — 안 비우면 같은 파일을 다시 골라도 반응이 없다
   }
-  e.target.value = '';
 });

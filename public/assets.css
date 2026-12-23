@@ -361,3 +361,9 @@
   .lot-row.dated .lot-sum { display: none; }
   .lot-row.dated [type=date] { grid-row: 2; grid-column: 2 / 4; } .lot-row.dated .x-btn { grid-row: 1; grid-column: 4; }
 }
+
+/* 하루 새 움직인 돈 — 순손익 바로 밑 */
+.sum-day { margin-top: 5px; font-size: var(--fs-sm); font-weight: 500; color: var(--text-dim); }
+.sum-day b { font-weight: 700; }
+.tax-note .warn, .gn-info.warn { font-weight: 700; color: var(--accent); }
+.gn-info:empty { display: none; }
